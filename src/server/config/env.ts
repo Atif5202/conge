@@ -1,0 +1,115 @@
+import crypto from 'node:crypto';
+import dotenv from 'dotenv';
+import { z } from 'zod';
+import { logWarn } from '../shared/logger';
+
+dotenv.config();
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  APP_URL: z.string().optional().default(''),
+  CORS_ORIGINS: z.string().optional().default(''),
+  // SQLite configuration
+  DB_PATH: z.string().trim().default('./data/leave-management.db'),
+  DB_BACKUP_DIR: z.string().trim().min(1).default('./data/backups'),
+  SESSION_SECRET: z.string().optional().default(''),
+  ADMIN_INITIAL_PASSWORD: z.string().optional().default(''),
+  DEFAULT_MONTHLY_ACCRUAL: z.coerce.number().min(0.5).max(10).default(2),
+  LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
+  LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(10).default(120),
+  SMTP_HOST: z.string().optional().default(''),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z.string().optional().default(''),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+  SMTP_FROM: z.string().trim().default('conges@organisation.local'),
+});
+
+export interface AppEnvConfig {
+  nodeEnv: 'development' | 'production' | 'test';
+  port: number;
+  appUrl: string;
+  corsOrigins: string[];
+  dbPath: string;
+  dbBackupDir: string;
+  sessionSecret: string;
+  adminInitialPassword: string;
+  defaultMonthlyAccrual: number;
+  lockoutMaxAttempts: number;
+  lockoutMinutes: number;
+  rateLimitWindowMs: number;
+  rateLimitMax: number;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+  smtpFrom: string;
+}
+
+function normalizeOrigin(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvConfig {
+  const parsed = envSchema.parse(rawEnv);
+  const rawSecret = parsed.SESSION_SECRET.trim();
+  if (parsed.NODE_ENV === 'production' && rawSecret.length < 32) {
+    logWarn('security_config_warning', {
+      message:
+        'SESSION_SECRET is missing or shorter than 32 characters in production; using an ephemeral key if empty.',
+    });
+  }
+  const sessionSecret = rawSecret || crypto.randomBytes(32).toString('hex');
+
+  const origins = new Set<string>();
+  const appOrigin = normalizeOrigin(parsed.APP_URL);
+  if (appOrigin) {
+    origins.add(appOrigin);
+  }
+  for (const candidate of parsed.CORS_ORIGINS.split(',')) {
+    const normalized = normalizeOrigin(candidate);
+    if (normalized) {
+      origins.add(normalized);
+    }
+  }
+
+  return {
+    nodeEnv: parsed.NODE_ENV,
+    port: parsed.PORT,
+    appUrl: parsed.APP_URL.trim(),
+    corsOrigins: Array.from(origins),
+    dbPath: parsed.DB_PATH.trim(),
+    dbBackupDir: parsed.DB_BACKUP_DIR,
+    sessionSecret,
+    adminInitialPassword: parsed.ADMIN_INITIAL_PASSWORD.trim(),
+    defaultMonthlyAccrual: parsed.DEFAULT_MONTHLY_ACCRUAL,
+    lockoutMaxAttempts: parsed.LOCKOUT_MAX_ATTEMPTS,
+    lockoutMinutes: parsed.LOCKOUT_MINUTES,
+    rateLimitWindowMs: parsed.RATE_LIMIT_WINDOW_MS,
+    rateLimitMax: parsed.RATE_LIMIT_MAX,
+    smtpHost: parsed.SMTP_HOST.trim(),
+    smtpPort: parsed.SMTP_PORT,
+    smtpSecure:
+      parsed.SMTP_SECURE.trim().toLowerCase() === 'true' ||
+      (parsed.SMTP_SECURE.trim() === '' && parsed.SMTP_PORT === 465),
+    smtpUser: parsed.SMTP_USER.trim(),
+    smtpPass: parsed.SMTP_PASS,
+    smtpFrom: parsed.SMTP_FROM,
+  };
+}

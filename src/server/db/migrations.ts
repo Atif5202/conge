@@ -1,0 +1,247 @@
+import type { Database } from './connection';
+
+interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial_leave_management_schema',
+    sql: `
+      CREATE TABLE IF NOT EXISTS roles (
+        id INTEGER PRIMARY KEY,
+        code VARCHAR(64) NOT NULL UNIQUE,
+        label VARCHAR(128) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS teams (
+        id INTEGER PRIMARY KEY,
+        name VARCHAR(128) NOT NULL UNIQUE,
+        manager_user_id INT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY,
+        matricule VARCHAR(64) NOT NULL UNIQUE,
+        first_name VARCHAR(128) NOT NULL,
+        last_name VARCHAR(128) NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        role_id INT NOT NULL,
+        team_id INT NULL,
+        time_zone VARCHAR(64) NOT NULL DEFAULT 'Europe/Paris',
+        password_hash TEXT NULL,
+        failed_attempts INT NOT NULL DEFAULT 0,
+        locked_until_utc VARCHAR(64) NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (role_id) REFERENCES roles(id),
+        FOREIGN KEY (team_id) REFERENCES teams(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS leave_types (
+        id INTEGER PRIMARY KEY,
+        code VARCHAR(64) NOT NULL UNIQUE,
+        label VARCHAR(128) NOT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1
+      );
+
+      CREATE TABLE IF NOT EXISTS holidays (
+        id INTEGER PRIMARY KEY,
+        holiday_date DATE NOT NULL UNIQUE,
+        label VARCHAR(255) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS leave_balances (
+        id INTEGER PRIMARY KEY,
+        user_id INT NOT NULL UNIQUE,
+        available_days DECIMAL(10,2) NOT NULL DEFAULT 0,
+        updated_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS leave_requests (
+        id INTEGER PRIMARY KEY,
+        user_id INT NOT NULL,
+        leave_type_id INT NOT NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        half_day VARCHAR(16) NOT NULL DEFAULT 'none',
+        working_days DECIMAL(10,2) NOT NULL,
+        reason TEXT NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        decision_comment TEXT NULL,
+        decided_by_user_id INT NULL,
+        decided_at_utc VARCHAR(64) NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        updated_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (leave_type_id) REFERENCES leave_types(id),
+        FOREIGN KEY (decided_by_user_id) REFERENCES users(id)
+      );
+
+      CREATE INDEX idx_leave_requests_user_status ON leave_requests(user_id, status);
+      CREATE INDEX idx_leave_requests_dates ON leave_requests(start_date, end_date);
+      CREATE INDEX idx_leave_requests_status ON leave_requests(status);
+
+      CREATE TABLE IF NOT EXISTS balance_transactions (
+        id INTEGER PRIMARY KEY,
+        user_id INT NOT NULL,
+        leave_request_id INT NULL,
+        transaction_type VARCHAR(64) NOT NULL,
+        days_delta DECIMAL(10,2) NOT NULL,
+        balance_after DECIMAL(10,2) NOT NULL,
+        period_key VARCHAR(16) NULL,
+        description TEXT NOT NULL,
+        created_by_user_id INT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id),
+        FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+      );
+
+      CREATE INDEX idx_balance_tx_user_date ON balance_transactions(user_id, created_at_utc);
+      CREATE UNIQUE INDEX idx_balance_tx_unique_monthly
+        ON balance_transactions(user_id, period_key);
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY,
+        recipient_email VARCHAR(255) NOT NULL,
+        recipient_matricule VARCHAR(64) NOT NULL,
+        leave_request_id INT NOT NULL,
+        event_type VARCHAR(64) NOT NULL,
+        subject TEXT NOT NULL,
+        body_text TEXT NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'queued',
+        attempts INT NOT NULL DEFAULT 0,
+        error_message TEXT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        processed_at_utc VARCHAR(64) NULL,
+        FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id)
+      );
+
+      CREATE INDEX idx_notifications_status ON notifications(status);
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY,
+        actor_user_id INT NULL,
+        actor_matricule VARCHAR(64) NULL,
+        action VARCHAR(128) NOT NULL,
+        target_type VARCHAR(64) NOT NULL,
+        target_id VARCHAR(128) NOT NULL,
+        details TEXT NOT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (actor_user_id) REFERENCES users(id)
+      );
+
+      CREATE INDEX idx_audit_logs_created ON audit_logs(created_at_utc);
+
+      CREATE TABLE IF NOT EXISTS app_config (
+        \`key\` VARCHAR(128) PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at_utc VARCHAR(64) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS password_resets (
+        id INTEGER PRIMARY KEY,
+        user_id INT NOT NULL,
+        token_hash TEXT NOT NULL,
+        expires_at_utc VARCHAR(64) NOT NULL,
+        used_at_utc VARCHAR(64) NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        id INTEGER PRIMARY KEY,
+        token_hash VARCHAR(512) NOT NULL UNIQUE,
+        user_id INT NOT NULL,
+        expires_at_utc VARCHAR(64) NOT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+
+    `,
+  },
+  {
+    version: 2,
+    name: 'performance_and_maintenance_indexes',
+    sql: `
+      CREATE INDEX idx_sessions_expires ON sessions(expires_at_utc);
+      CREATE INDEX idx_password_resets_user_exp ON password_resets(user_id, expires_at_utc);
+      CREATE INDEX idx_notifications_created ON notifications(created_at_utc);
+      CREATE INDEX idx_leave_requests_created ON leave_requests(created_at_utc);
+      CREATE INDEX idx_balance_tx_created ON balance_transactions(created_at_utc);
+    `,
+  },
+];
+
+export async function runMigrations(db: Database): Promise<{ initialized: boolean }> {
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      applied_at_utc VARCHAR(64) NOT NULL
+    );
+  `);
+
+  const appliedRows = (await db
+    .prepare('SELECT version FROM schema_migrations')
+    .all()) as Array<{ version: number }>;
+  const appliedVersions = new Set(appliedRows.map((row) => row.version));
+
+  const migrationsToRun = MIGRATIONS.filter(
+    (m) => !appliedVersions.has(m.version),
+  );
+
+  for (const migration of migrationsToRun) {
+    // Exécute chaque instruction séparément pour rendre la migration idempotente
+    // (ignore les erreurs "Duplicate key name" si un index existe déjà).
+    const statements = migration.sql
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    await db.exec('BEGIN');
+    try {
+      for (const stmt of statements) {
+        try {
+          await db.exec(stmt);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          // Ignore "Duplicate key name" errors — indexes may already exist (e.g. implicit FK indexes)
+          if (!msg.includes('Duplicate key name')) {
+            throw error;
+          }
+        }
+      }
+      await db
+        .prepare(
+          'INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?)',
+        )
+        .run([migration.version, migration.name, new Date().toISOString()]);
+      await db.exec('COMMIT');
+    } catch (error) {
+      await db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  // Vérifie si la base de données a déjà été initialisée (marquage dans app_config)
+  // Cette vérification se fait APRÈS les migrations car app_config est créée par la v1.
+  const initializedRow = await db
+    .prepare("SELECT value FROM app_config WHERE `key` = 'database_initialized'")
+    .get();
+  const alreadyInitialized =
+    initializedRow !== undefined && String(initializedRow.value) === '1';
+
+  // Marque la base de données comme initialisée pour éviter les vérifications répétées
+  const now = new Date().toISOString();
+  await db
+    .prepare("INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value = excluded.value, updated_at_utc = excluded.updated_at_utc")
+    .run(['database_initialized', '1', now]);
+
+  return { initialized: !alreadyInitialized && migrationsToRun.length > 0 };
+}

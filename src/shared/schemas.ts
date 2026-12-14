@@ -1,0 +1,130 @@
+import { z } from 'zod';
+import { isValidIsoDate } from './working-days';
+
+export const matriculeSchema = z
+  .string()
+  .trim()
+  .min(3, 'Le matricule doit contenir au moins 3 caractères')
+  .max(32, 'Le matricule ne doit pas dépasser 32 caractères')
+  .regex(/^[A-Za-z0-9-]+$/, 'Le matricule ne peut contenir que des lettres, chiffres et tirets')
+  .transform((v) => v.toUpperCase());
+
+export const passwordSchema = z
+  .string()
+  .min(8, 'Le mot de passe doit contenir au moins 8 caractères')
+  .max(128, 'Le mot de passe est trop long');
+
+export const loginSchema = z.object({
+  matricule: matriculeSchema,
+  password: z.string().min(1, 'Le mot de passe est requis').max(128),
+});
+
+export const bootstrapSchema = z.object({
+  password: passwordSchema,
+});
+
+export const resetRequestSchema = z.object({
+  matricule: matriculeSchema,
+});
+
+export const resetConfirmSchema = z.object({
+  matricule: matriculeSchema,
+  token: z.string().trim().min(6, 'Jeton invalide').max(128),
+  newPassword: passwordSchema,
+});
+
+export const createLeaveRequestSchema = z
+  .object({
+    leaveTypeId: z.number().int().positive('Le type de congé est requis'),
+    startDate: z.string().refine(isValidIsoDate, 'Date de début invalide'),
+    endDate: z.string().refine(isValidIsoDate, 'Date de fin invalide'),
+    halfDay: z.enum(['none', 'morning', 'afternoon']).default('none'),
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Le motif doit contenir au moins 3 caractères')
+      .max(400, 'Le motif ne doit pas dépasser 400 caractères'),
+  })
+  .refine((data) => data.startDate <= data.endDate, {
+    message: 'La date de fin doit être postérieure ou égale à la date de début',
+    path: ['endDate'],
+  });
+
+export const processApprovalSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  comment: z
+    .string()
+    .trim()
+    .max(400, 'Le commentaire ne doit pas dépasser 400 caractères')
+    .optional()
+    .default(''),
+});
+
+export const createUserSchema = z.object({
+  matricule: matriculeSchema,
+  firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
+  lastName: z.string().trim().min(1, 'Le nom est requis').max(80),
+  email: z.string().trim().email('Adresse e-mail invalide').max(160),
+  role: z.enum(['agent', 'manager', 'hr', 'admin']),
+  teamId: z.number().int().positive().nullable(),
+  timeZone: z.string().trim().min(2).max(64).default('Europe/Paris'),
+  initialPassword: passwordSchema,
+});
+
+export const createHolidaySchema = z.object({
+  holidayDate: z.string().refine(isValidIsoDate, 'Date invalide'),
+  label: z.string().trim().min(2, 'Le libellé est requis').max(120),
+});
+
+export const createTeamSchema = z.object({
+  name: z.string().trim().min(2, 'Le nom de l\'équipe est requis').max(100),
+  managerUserId: z.number().int().positive().nullable(),
+});
+
+export const updateConfigSchema = z.object({
+  monthlyAccrualDays: z
+    .number()
+    .min(0.5, 'Minimum 0,5 jour par mois')
+    .max(10, 'Maximum 10 jours par mois'),
+});
+
+export const runAccrualSchema = z
+  .object({
+    periodKey: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}$/, 'Période invalide (format attendu : YYYY-MM)')
+      .optional(),
+  })
+  .default({});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Le mot de passe actuel est requis').max(128),
+  newPassword: passwordSchema,
+});
+
+export const updateUserSchema = z
+  .object({
+    firstName: z.string().trim().min(1, 'Le prénom est requis').max(80).optional(),
+    lastName: z.string().trim().min(1, 'Le nom est requis').max(80).optional(),
+    email: z.string().trim().email('Adresse e-mail invalide').max(160).optional(),
+    role: z.enum(['agent', 'manager', 'hr', 'admin']).optional(),
+    teamId: z.number().int().positive().nullable().optional(),
+    timeZone: z.string().trim().min(2).max(64).optional(),
+    isActive: z.boolean().optional(),
+    unlockAccount: z.boolean().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Au moins un champ à mettre à jour est requis',
+  });
+
+export const updateTeamSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Le nom de l\'équipe est requis').max(100).optional(),
+    managerUserId: z.number().int().positive().nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Au moins un champ à mettre à jour est requis',
+  });
+
+

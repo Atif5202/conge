@@ -1,0 +1,397 @@
+import type { Database } from '../db/connection';
+import { runInTransaction } from '../db/connection';
+import { AdminRepository } from '../repositories/admin-repository';
+import { AuthRepository } from '../repositories/auth-repository';
+import { BalanceRepository } from '../repositories/balance-repository';
+import { LeaveRequestRepository } from '../repositories/leave-request-repository';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../shared/errors';
+import { formatMessage, getMessages } from '../../shared/i18n';
+import type {
+  HalfDayOption,
+  LeaveRequestItem,
+  LeaveStatus,
+  LeaveTypeItem,
+  PaginatedResult,
+  UserProfile,
+} from '../../shared/types';
+import { calculateWorkingDays, datesOverlap } from '../../shared/working-days';
+import type { NotificationService } from './notification-service';
+
+export class LeaveRequestService {
+  private readonly db: Database;
+  private readonly leaveRepo: LeaveRequestRepository;
+  private readonly balanceRepo: BalanceRepository;
+  private readonly adminRepo: AdminRepository;
+  private readonly authRepo: AuthRepository;
+  private readonly notificationService: NotificationService;
+
+  constructor(db: Database, notificationService: NotificationService) {
+    this.db = db;
+    this.leaveRepo = new LeaveRequestRepository(db);
+    this.balanceRepo = new BalanceRepository(db);
+    this.adminRepo = new AdminRepository(db);
+    this.authRepo = new AuthRepository(db);
+    this.notificationService = notificationService;
+  }
+
+  async listLeaveTypes(): Promise<LeaveTypeItem[]> {
+    return this.leaveRepo.listLeaveTypes();
+  }
+
+  async listUserRequests(input: {
+    userId: number;
+    month?: string;
+    status?: LeaveStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<PaginatedResult<LeaveRequestItem>> {
+    return this.leaveRepo.listRequests(input);
+  }
+
+  async listTeamRequests(input: {
+    teamId: number | null;
+    matricule?: string;
+    month?: string;
+    status?: LeaveStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<PaginatedResult<LeaveRequestItem>> {
+    if (input.teamId === null) {
+      return { items: [], total: 0, page: input.page, pageSize: input.pageSize, totalPages: 1 };
+    }
+    return this.leaveRepo.listRequests({
+      teamId: input.teamId,
+      matricule: input.matricule,
+      month: input.month,
+      status: input.status,
+      page: input.page,
+      pageSize: input.pageSize,
+    });
+  }
+
+  async listAllRequests(input: {
+    matricule?: string;
+    month?: string;
+    status?: LeaveStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<PaginatedResult<LeaveRequestItem>> {
+    return this.leaveRepo.listRequests(input);
+  }
+
+  async exportAllRequestsCsv(input: {
+    matricule?: string;
+    month?: string;
+    status?: LeaveStatus;
+  }): Promise<string> {
+    const sanitizeCsvCell = (raw: string | number | null | undefined): string => {
+      const text = raw === null || raw === undefined ? '' : String(raw);
+      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+
+    const rows: LeaveRequestItem[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const batch = await this.leaveRepo.listRequests({
+        ...input,
+        page,
+        pageSize: 100,
+      });
+      rows.push(...batch.items);
+      totalPages = batch.totalPages;
+      page += 1;
+    } while (page <= totalPages && page <= 50);
+
+    const header = [
+      'ID',
+      'Matricule',
+      'Agent',
+      'Equipe',
+      'Type',
+      'Debut',
+      'Fin',
+      'DemiJournee',
+      'JoursOuvres',
+      'Statut',
+      'Motif',
+      'CommentaireDecision',
+      'DateCreationUTC',
+    ].join(';');
+
+    const lines = rows.map((row) =>
+      [
+        row.id,
+        row.matricule,
+        row.agentName,
+        row.teamName ?? '',
+        row.leaveTypeLabel,
+        row.startDate,
+        row.endDate,
+        row.halfDay,
+        row.workingDays,
+        row.status,
+        row.reason,
+        row.decisionComment ?? '',
+        row.createdAtUtc,
+      ]
+        .map(sanitizeCsvCell)
+        .join(';'),
+    );
+
+    return `\uFEFF${[header, ...lines].join('\r\n')}`;
+  }
+
+  async createRequest(
+    actor: UserProfile,
+    input: {
+      leaveTypeId: number;
+      startDate: string;
+      endDate: string;
+      halfDay: HalfDayOption;
+      reason: string;
+    },
+  ): Promise<LeaveRequestItem> {
+    const messages = getMessages('fr');
+    const leaveType = await this.leaveRepo.findLeaveTypeById(input.leaveTypeId);
+    if (!leaveType) {
+      throw new ValidationError('Type de congé invalide.');
+    }
+
+    const holidayDates = await this.adminRepo.listHolidayDates();
+    const workingDays = calculateWorkingDays({
+      startDate: input.startDate,
+      endDate: input.endDate,
+      halfDay: input.halfDay,
+      holidayDates,
+    });
+
+    if (workingDays <= 0) {
+      throw new ValidationError(messages.leaveRequests.zeroWorkingDaysError);
+    }
+
+    const activeRequests = await this.leaveRepo.listActiveRequestsForUser(actor.id);
+    const hasOverlap = activeRequests.some((req) =>
+      datesOverlap(input.startDate, input.endDate, req.startDate, req.endDate),
+    );
+    if (hasOverlap) {
+      throw new ConflictError('Cette demande chevauche une autre demande active sur la même période.');
+    }
+
+    const availableDays = await this.balanceRepo.getBalanceForUser(actor.id);
+    if (availableDays < workingDays) {
+      throw new ValidationError(
+        formatMessage(messages.leaveRequests.insufficientBalanceError, {
+          available: availableDays,
+          requested: workingDays,
+        }),
+      );
+    }
+
+    const nowUtc = new Date().toISOString();
+    const requestId = await runInTransaction(this.db, async () => {
+      const id = await this.leaveRepo.create({
+        userId: actor.id,
+        leaveTypeId: input.leaveTypeId,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        halfDay: input.halfDay,
+        workingDays,
+        reason: input.reason,
+        createdAtUtc: nowUtc,
+      });
+
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        action: 'leave_request_created',
+        targetType: 'leave_request',
+        targetId: String(id),
+        details: `Demande ${leaveType.code} du ${input.startDate} au ${input.endDate} (${workingDays} j).`,
+        createdAtUtc: nowUtc,
+      });
+
+      return id;
+    });
+
+    const created = await this.leaveRepo.findById(requestId);
+    if (!created) {
+      throw new NotFoundError('Demande créée introuvable.');
+    }
+    return created;
+  }
+
+  async cancelRequest(
+    actor: UserProfile,
+    requestId: number,
+  ): Promise<{ request: LeaveRequestItem; refunded: boolean }> {
+    const existing = await this.leaveRepo.findById(requestId);
+    if (!existing) {
+      throw new NotFoundError('Demande introuvable.');
+    }
+
+    if (existing.userId !== actor.id) {
+      throw new ForbiddenError('Vous ne pouvez annuler que vos propres demandes.');
+    }
+
+    if (existing.status !== 'pending' && existing.status !== 'approved') {
+      throw new ConflictError('Seule une demande en attente ou validée peut être annulée.');
+    }
+
+    const wasApproved = existing.status === 'approved';
+    const nowUtc = new Date().toISOString();
+
+    await runInTransaction(this.db, async () => {
+      await this.leaveRepo.updateStatus({
+        requestId: existing.id,
+        status: 'cancelled',
+        decisionComment: existing.decisionComment,
+        decidedByUserId: existing.decidedByMatricule ? null : null,
+        decidedAtUtc: existing.decidedAtUtc,
+        updatedAtUtc: nowUtc,
+      });
+
+      if (wasApproved) {
+        const currentBalance = await this.balanceRepo.getBalanceForUser(existing.userId);
+        const restoredBalance = Number((currentBalance + existing.workingDays).toFixed(2));
+        await this.balanceRepo.setBalanceForUser(existing.userId, restoredBalance, nowUtc);
+        await this.balanceRepo.insertTransaction({
+          userId: existing.userId,
+          leaveRequestId: existing.id,
+          transactionType: 'request_cancellation',
+          daysDelta: existing.workingDays,
+          balanceAfter: restoredBalance,
+          periodKey: null,
+          description: `Recrédit suite à annulation (#${existing.id})`,
+          createdByUserId: actor.id,
+          createdAtUtc: nowUtc,
+        });
+      }
+
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        action: 'leave_request_cancelled',
+        targetType: 'leave_request',
+        targetId: String(existing.id),
+        details: wasApproved
+          ? `Annulation avec recrédit de ${existing.workingDays} jour(s).`
+          : 'Annulation d\'une demande en attente.',
+        createdAtUtc: nowUtc,
+      });
+    });
+
+    const updated = await this.leaveRepo.findById(requestId);
+    if (!updated) {
+      throw new NotFoundError('Demande introuvable après mise à jour.');
+    }
+    return { request: updated, refunded: wasApproved };
+  }
+
+  async processDecision(
+    manager: UserProfile,
+    requestId: number,
+    decision: 'approve' | 'reject',
+    comment: string,
+  ): Promise<LeaveRequestItem> {
+    const existing = await this.leaveRepo.findById(requestId);
+    if (!existing) {
+      throw new NotFoundError('Demande introuvable.');
+    }
+
+    if (existing.userId === manager.id) {
+      throw new ForbiddenError('Un manager ne peut pas valider ou refuser sa propre demande.');
+    }
+
+    if (manager.teamId === null || existing.teamId !== manager.teamId) {
+      throw new ForbiddenError('Vous ne pouvez traiter que les demandes des agents de votre équipe.');
+    }
+
+    if (existing.status !== 'pending') {
+      throw new ConflictError('Cette demande a déjà été traitée.');
+    }
+
+    const trimmedComment = comment.trim();
+    if (decision === 'reject' && trimmedComment.length < 2) {
+      throw new ValidationError('Un commentaire est obligatoire pour motiver un refus.');
+    }
+
+    const requester = await this.authRepo.findUserById(existing.userId);
+    if (!requester) {
+      throw new NotFoundError('Agent demandeur introuvable.');
+    }
+
+    const nowUtc = new Date().toISOString();
+    const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
+
+    const remainingBalance = await runInTransaction(this.db, async () => {
+      let balanceAfter = await this.balanceRepo.getBalanceForUser(existing.userId);
+
+      if (decision === 'approve') {
+        if (balanceAfter < existing.workingDays) {
+          throw new ValidationError(
+            `Solde insuffisant pour valider : solde actuel ${balanceAfter} j, demandé ${existing.workingDays} j.`,
+          );
+        }
+        balanceAfter = Number((balanceAfter - existing.workingDays).toFixed(2));
+        await this.balanceRepo.setBalanceForUser(existing.userId, balanceAfter, nowUtc);
+        await this.balanceRepo.insertTransaction({
+          userId: existing.userId,
+          leaveRequestId: existing.id,
+          transactionType: 'request_consumption',
+          daysDelta: -existing.workingDays,
+          balanceAfter,
+          periodKey: null,
+          description: `Décompte congé validé (#${existing.id})`,
+          createdByUserId: manager.id,
+          createdAtUtc: nowUtc,
+        });
+      }
+
+      await this.leaveRepo.updateStatus({
+        requestId: existing.id,
+        status: nextStatus,
+        decisionComment: trimmedComment.length > 0 ? trimmedComment : null,
+        decidedByUserId: manager.id,
+        decidedAtUtc: nowUtc,
+        updatedAtUtc: nowUtc,
+      });
+
+      await this.adminRepo.insertAuditLog({
+        actorUserId: manager.id,
+        actorMatricule: manager.matricule,
+        action: decision === 'approve' ? 'leave_request_approved' : 'leave_request_rejected',
+        targetType: 'leave_request',
+        targetId: String(existing.id),
+        details: `${nextStatus} pour ${existing.matricule} (${existing.workingDays} j).`,
+        createdAtUtc: nowUtc,
+      });
+
+      await this.notificationService.enqueueDecisionEmail({
+        recipientEmail: requester.email,
+        recipientMatricule: requester.matricule,
+        agentName: existing.agentName,
+        leaveRequestId: existing.id,
+        decision,
+        leaveTypeLabel: existing.leaveTypeLabel,
+        startDate: existing.startDate,
+        endDate: existing.endDate,
+        workingDays: existing.workingDays,
+        remainingBalance: balanceAfter,
+        comment: trimmedComment.length > 0 ? trimmedComment : null,
+      });
+
+      return balanceAfter;
+    });
+
+    await this.notificationService.processQueue();
+
+    const updated = await this.leaveRepo.findById(requestId);
+    if (!updated) {
+      throw new NotFoundError('Demande introuvable après traitement.');
+    }
+    void remainingBalance;
+    return updated;
+  }
+}

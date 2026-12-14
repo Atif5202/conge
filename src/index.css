@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  --bg-outer: #c5dcd0;
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f5f6f8;
+  --bg-rail: #141517;
+  --bg-rail-hover: #23262b;
+  --bg-rail-active: #2b2e34;
+  --pastel-lavender: #f3f4fe;
+  --pastel-lavender-bar: #9eaef8;
+  --pastel-ice: #edf6fc;
+  --pastel-ice-bar: #b6c9d6;
+  --pastel-pink: #fce7f3;
+  --pastel-pink-bar: #fbd0e3;
+  --pastel-sand: #f9efe3;
+  --border-hairline: #e7e9ee;
+  --border-strong: #d5d9e2;
+  --text-primary: #141517;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --accent-primary: #141517;
+  --accent-primary-hover: #27292d;
+  --accent-soft: #eef0fd;
+  --status-success: #15803d;
+  --status-success-bg: #eefbf3;
+  --status-success-border: #bbf7d0;
+  --status-warning: #b45309;
+  --status-warning-bg: #fff8eb;
+  --status-warning-border: #fde68a;
+  --status-error: #b91c1c;
+  --status-error-bg: #fef2f2;
+  --status-error-border: #fecaca;
+  --status-neutral: #4b5563;
+  --status-neutral-bg: #f5f6f8;
+  --status-neutral-border: #e5e7eb;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.375rem;
+  --radius-pill: 9999px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-outer);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bg-dot-grid {
+    background-color: #ffffff;
+    background-image: radial-gradient(#e6e8ed 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  .bg-hatched-bar {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      #f1f3f5,
+      #f1f3f5 5px,
+      #ffffff 5px,
+      #ffffff 10px
+    );
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,166 @@
+import compression from 'compression';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import type { Database } from './db/connection';
+import type { AppEnvConfig } from './config/env';
+import { createAuthMiddleware } from './middleware/auth-middleware';
+import { createAdminRouter, createHrRouter } from './routes/admin-routes';
+import { createApprovalRouter } from './routes/approval-routes';
+import { createAuthRouter } from './routes/auth-routes';
+import { createBalanceRouter } from './routes/balance-routes';
+import { createCalendarRouter } from './routes/calendar-routes';
+import { createLeaveRequestRouter } from './routes/leave-request-routes';
+import { AdminService } from './services/admin-service';
+import { AuthService } from './services/auth-service';
+import { BalanceService } from './services/balance-service';
+import { CalendarService } from './services/calendar-service';
+import { LeaveRequestService } from './services/leave-request-service';
+import { NotificationService, type EmailTransport } from './services/notification-service';
+import { errorHandlerMiddleware } from './shared/errors';
+import { requestLoggerMiddleware } from './shared/logger';
+import { buildOpenApiSpec } from './shared/openapi';
+import { createRateLimiter } from './shared/rate-limit';
+
+export interface AppContext {
+  app: express.Express;
+  authService: AuthService;
+  balanceService: BalanceService;
+  leaveRequestService: LeaveRequestService;
+  notificationService: NotificationService;
+  adminService: AdminService;
+  calendarService: CalendarService;
+}
+
+function isOriginAllowed(origin: string, req: Request, config: AppEnvConfig): boolean {
+  if (config.corsOrigins.includes(origin)) {
+    return true;
+  }
+
+  const host = req.get('host');
+  if (host && (origin === `http://${host}` || origin === `https://${host}`)) {
+    return true;
+  }
+
+  if (config.nodeEnv !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
+
+export function createApiApp(
+  db: Database,
+  config: AppEnvConfig,
+  options?: { emailTransport?: EmailTransport },
+): AppContext {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(compression({ threshold: 1024 }));
+  app.use(express.json({ limit: '256kb' }));
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  app.use('/api', requestLoggerMiddleware);
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      if (!isOriginAllowed(originHeader, req, config)) {
+        res.status(403).json({
+          error: 'Origine cross-site non autorisée.',
+          code: 'CORS_FORBIDDEN',
+        });
+        return;
+      }
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Origin', originHeader);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id');
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') {
+        res.status(204).send();
+        return;
+      }
+    }
+
+    next();
+  });
+
+  const notificationService = new NotificationService(db, config, options?.emailTransport);
+  const authService = new AuthService(db, config, {
+    emailSender: (payload) => notificationService.sendDirectEmail(payload),
+  });
+  const balanceService = new BalanceService(db, config);
+  const leaveRequestService = new LeaveRequestService(db, notificationService);
+  const adminService = new AdminService(db, config);
+  const calendarService = new CalendarService(db);
+
+  const requireAuth = createAuthMiddleware(authService);
+  const apiRateLimiter = createRateLimiter(config.rateLimitWindowMs, config.rateLimitMax);
+  const authRateLimiter = createRateLimiter(60_000, 30);
+
+  app.use('/api', apiRateLimiter);
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      const row = (await db.prepare('SELECT 1 AS ok').get()) as { ok: number } | undefined;
+      if (!row || row.ok !== 1) {
+        res.status(503).json({ status: 'degraded', db: 'error' });
+        return;
+      }
+      res.json({
+        status: 'ok',
+        db: 'ok',
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestampUtc: new Date().toISOString(),
+      });
+    } catch {
+      res.status(503).json({ status: 'degraded', db: 'error' });
+    }
+  });
+
+  app.get('/api/openapi.json', (_req, res) => {
+    res.json(buildOpenApiSpec());
+  });
+
+  app.use('/api/auth', createAuthRouter(authService, requireAuth, authRateLimiter));
+  app.use('/api/balances', createBalanceRouter(balanceService, requireAuth));
+  app.use('/api/leave-requests', createLeaveRequestRouter(leaveRequestService, requireAuth));
+  app.use('/api/approvals', createApprovalRouter(leaveRequestService, balanceService, requireAuth));
+  app.use('/api/calendar', createCalendarRouter(calendarService, requireAuth));
+  app.use('/api/hr', createHrRouter(balanceService, leaveRequestService, requireAuth));
+  app.use(
+    '/api/admin',
+    createAdminRouter(
+      adminService,
+      balanceService,
+      leaveRequestService,
+      notificationService,
+      requireAuth,
+    ),
+  );
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Point de terminaison introuvable.', code: 'NOT_FOUND' });
+  });
+
+  app.use(errorHandlerMiddleware);
+
+  return {
+    app,
+    authService,
+    balanceService,
+    leaveRequestService,
+    notificationService,
+    adminService,
+    calendarService,
+  };
+}

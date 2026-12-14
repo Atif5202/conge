@@ -1,0 +1,138 @@
+import { ArrowRight, CalendarCheck2, Clock3 } from 'lucide-react';
+import { getMessages } from '../../../shared/i18n';
+
+interface DashboardBentoCardsProps {
+  balanceDays: number;
+  monthlyAccrualDays: number;
+  approvedDays: number;
+  pendingDays: number;
+  onStartNewRequest: () => void;
+}
+
+function GeometricEmblem() {
+  return (
+    <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect x="4" y="8" width="12" height="12" rx="4" transform="rotate(-12 4 8)" fill="#22C55E" />
+      <rect x="16" y="4" width="12" height="12" rx="4" transform="rotate(8 16 4)" fill="#38BDF8" />
+      <rect x="14" y="16" width="13" height="13" rx="4" transform="rotate(-6 14 16)" fill="#F43F5E" />
+      <rect x="6" y="17" width="10" height="10" rx="3" fill="#A855F7" fillOpacity="0.9" />
+    </svg>
+  );
+}
+
+export function DashboardBentoCards({
+  balanceDays,
+  monthlyAccrualDays,
+  approvedDays,
+  pendingDays,
+  onStartNewRequest,
+}: DashboardBentoCardsProps) {
+  const messages = getMessages('fr');
+  const totalActiveDays = approvedDays + pendingDays;
+  const balanceSegments = Math.max(0, Math.min(8, Math.round((balanceDays / 24) * 8)));
+  const usedSegments = Math.max(0, Math.min(8, Math.round((totalActiveDays / 24) * 8)));
+  const balancePercent = Math.min(100, Math.round((balanceDays / 24) * 100));
+
+  return (
+    <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      <div className="rounded-[24px] bg-[var(--pastel-lavender)] p-5 flex flex-col justify-between gap-5 border border-[#e5e8fb]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
+              <CalendarCheck2 className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-semibold text-[#141517]">
+              {messages.balances.currentBalanceLabel}
+            </span>
+          </div>
+          <span className="rounded-full bg-[#141517] px-3 py-1 text-xs font-medium text-white font-mono-tabular whitespace-nowrap">
+            +{monthlyAccrualDays} j / mois
+          </span>
+        </div>
+
+        <div className="flex items-baseline gap-2">
+          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[#141517]">
+            {balanceDays}
+          </span>
+          <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
+            / 24 j annuels ({balancePercent}%)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-8 gap-1.5" aria-hidden="true">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={`bal-seg-${idx}`}
+              className={`h-9 rounded-lg transition-colors ${
+                idx < balanceSegments
+                  ? 'bg-[var(--pastel-lavender-bar)]'
+                  : 'border border-dashed border-[#c4c9d8] bg-white/40'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-[24px] bg-[var(--pastel-ice)] p-5 flex flex-col justify-between gap-5 border border-[#dcecf7]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
+              <Clock3 className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-semibold text-[#141517]">Congés posés</span>
+          </div>
+          <span className="rounded-full bg-[#141517] px-3 py-1 text-xs font-medium text-white font-mono-tabular whitespace-nowrap">
+            {pendingDays} j en attente
+          </span>
+        </div>
+
+        <div className="flex items-baseline gap-2">
+          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[#141517]">
+            {totalActiveDays}
+          </span>
+          <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
+            / {approvedDays} j validés
+          </span>
+        </div>
+
+        <div className="grid grid-cols-8 gap-1.5" aria-hidden="true">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={`used-seg-${idx}`}
+              className={`h-9 rounded-lg transition-colors ${
+                idx < usedSegments
+                  ? 'bg-[var(--pastel-ice-bar)]'
+                  : 'border border-dashed border-[#bccad6] bg-white/40'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-[24px] bg-[#141517] text-white p-5 flex flex-col justify-between gap-5 md:col-span-2 xl:col-span-1">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold leading-snug text-white">
+              Planifier vos prochains congés
+            </h2>
+            <p className="text-xs text-[#b8bec9] leading-relaxed">
+              Report intégral en fin d&apos;année, sans plafond ni expiration.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <GeometricEmblem />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onStartNewRequest}
+          className="w-full rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#141517] hover:bg-[#f3f4f6] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <span>Poser un congé</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </div>
+    </section>
+  );
+}

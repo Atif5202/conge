@@ -1,0 +1,105 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { getMessages } from '../../shared/i18n';
+import type { LeaveRequestItem } from '../../shared/types';
+import { Alert } from '../../shared/ui/Alert';
+import { Button } from '../../shared/ui/Button';
+import { Input } from '../../shared/ui/Input';
+import { Modal } from '../../shared/ui/Modal';
+import { formatIsoDateLabel } from '../../shared/working-days';
+
+interface ApprovalDecisionModalProps {
+  request: LeaveRequestItem | null;
+  decision: 'approve' | 'reject' | null;
+  onClose: () => void;
+  onSubmit: (requestId: number, decision: 'approve' | 'reject', comment: string) => Promise<void>;
+}
+
+export function ApprovalDecisionModal({
+  request,
+  decision,
+  onClose,
+  onSubmit,
+}: ApprovalDecisionModalProps) {
+  const messages = getMessages('fr');
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setComment('');
+    setError(null);
+  }, [request, decision]);
+
+  const open = Boolean(request && decision);
+  const title =
+    decision === 'approve'
+      ? messages.approvals.modalTitleApprove
+      : messages.approvals.modalTitleReject;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!request || !decision) {
+      return;
+    }
+    if (decision === 'reject' && comment.trim().length < 2) {
+      setError(messages.approvals.commentRequiredError);
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onSubmit(request.id, decision, comment);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : messages.app.unexpectedError);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal open={open} title={title} onClose={onClose}>
+      {request && decision ? (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="text-sm text-[var(--text-secondary)] space-y-1">
+            <p>
+              <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                {request.matricule}
+              </span>{' '}
+              · {request.agentName}
+            </p>
+            <p>
+              {request.leaveTypeLabel} · {formatIsoDateLabel(request.startDate)} -{' '}
+              {formatIsoDateLabel(request.endDate)} ({request.workingDays} j)
+            </p>
+          </div>
+
+          {error ? <Alert tone="error">{error}</Alert> : null}
+
+          <Input
+            label={messages.approvals.commentLabel}
+            required={decision === 'reject'}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Motif ou précision pour l'agent"
+          />
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button variant="secondary" onClick={onClose} disabled={submitting}>
+              {messages.app.cancel}
+            </Button>
+            <Button
+              type="submit"
+              variant={decision === 'reject' ? 'danger' : 'primary'}
+              disabled={submitting}
+            >
+              {decision === 'approve'
+                ? messages.approvals.approveButton
+                : messages.approvals.rejectButton}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </Modal>
+  );
+}
