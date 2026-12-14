@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NavTab } from '../../app/navigation';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { LeaveRequestItem, PaginatedResult } from '../../shared/types';
+import type { HolidayItem, LeaveRequestItem, PaginatedResult } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
@@ -11,8 +11,6 @@ import { buildMonthFilterOptions, formatIsoDateLabel } from '../../shared/workin
 import { useAuth } from '../auth/AuthContext';
 import { BalanceOverview } from '../balances/BalanceOverview';
 import { DashboardBentoCards } from './components/DashboardBentoCards';
-import { LeaveStatsChart } from './components/LeaveStatsChart';
-import { QuickActionsGrid } from './components/QuickActionsGrid';
 import { LeaveRequestForm } from './LeaveRequestForm';
 
 interface MyLeaveRequestsPageProps {
@@ -26,6 +24,8 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [page, setPage] = useState<number>(1);
   const [requests, setRequests] = useState<PaginatedResult<LeaveRequestItem> | null>(null);
   const [summaryRequests, setSummaryRequests] = useState<LeaveRequestItem[]>([]);
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [holidaysLoading, setHolidaysLoading] = useState<boolean>(false);
   const [monthlyAccrualDays, setMonthlyAccrualDays] = useState<number>(2);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +33,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [refreshToken, setRefreshToken] = useState<number>(0);
   const requestsAbortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
+  const holidaysAbortRef = useRef<AbortController | null>(null);
 
   const monthOptions = useMemo(() => buildMonthFilterOptions(), []);
 
@@ -90,6 +91,30 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     }
   }, []);
 
+  const loadHolidays = useCallback(async () => {
+    holidaysAbortRef.current?.abort();
+    const controller = new AbortController();
+    holidaysAbortRef.current = controller;
+
+    setHolidaysLoading(true);
+    try {
+      const res = await apiRequest<{ items: HolidayItem[] }>(
+        '/admin/holidays',
+        { signal: controller.signal },
+      );
+      setHolidays(res.items);
+    } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
+      // Silently ignore holiday fetch failures; dashboard remains functional
+    } finally {
+      if (holidaysAbortRef.current === controller) {
+        setHolidaysLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     void loadRequests();
     return () => {
@@ -103,6 +128,13 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       summaryAbortRef.current?.abort();
     };
   }, [loadSummary, refreshToken]);
+
+  useEffect(() => {
+    void loadHolidays();
+    return () => {
+      holidaysAbortRef.current?.abort();
+    };
+  }, [loadHolidays, refreshToken]);
 
   const handleCancel = async (requestId: number) => {
     setError(null);
@@ -139,6 +171,22 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         .reduce((acc, r) => acc + r.workingDays, 0),
     [summaryRequests],
   );
+
+  /** Les 5 congés les plus récents (par date de début décroissante). */
+  const recentRequests = useMemo(() => {
+    return [...summaryRequests]
+      .sort((a, b) => b.startDate.localeCompare(a.startDate))
+      .slice(0, 5);
+  }, [summaryRequests]);
+
+  /** Jours fériés à venir (à partir d'aujourd'hui), triés par date. */
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingHolidays = useMemo(() => {
+    return holidays
+      .filter((h) => h.holidayDate >= today)
+      .sort((a, b) => a.holidayDate.localeCompare(b.holidayDate))
+      .slice(0, 6);
+  }, [holidays, today]);
 
   const scrollToId = (elementId: string, focusInputId?: string) => {
     const el = document.getElementById(elementId);
@@ -221,24 +269,86 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         onStartNewRequest={() => scrollToId('nouvelle-demande', 'leave-start-date')}
       />
 
-      <section className="grid grid-cols-1 xl:grid-cols-[1.55fr_1fr] gap-5">
-        <LeaveStatsChart
-          requests={summaryRequests}
-          monthOptions={monthOptions}
-          selectedMonth={month}
-          onMonthChange={(nextMonth) => {
-            setMonth(nextMonth);
-            setPage(1);
-          }}
-        />
+      {/* Mes derniers congés + Prochains jours fériés */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div
+          className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {messages.dashboard.lastLeaveTitle}
+            </h2>
+          </div>
 
-        <QuickActionsGrid
-          role={user?.role}
-          onStartNewRequest={() => scrollToId('nouvelle-demande', 'leave-start-date')}
-          onScrollToHistory={() => scrollToId('balance-history')}
-          onScrollToRequests={() => scrollToId('mes-demandes-liste')}
-          onNavigate={onNavigate}
-        />
+          {recentRequests.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm py-8">
+              Aucune demande de congé pour le moment.
+            </div>
+          ) : (
+            <div className="space-y-3 flex-1 min-h-[200px]">
+              {recentRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-[#141517]">
+                      {req.leaveTypeLabel}
+                    </span>
+                    <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
+                      {formatIsoDateLabel(req.startDate)} → {formatIsoDateLabel(req.endDate)}
+                      {req.halfDay !== 'none' ? ` (${messages.halfDay[req.halfDay]})` : ''}
+                    </span>
+                  </div>
+                  <StatusBadge status={req.status} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div
+          className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {messages.dashboard.upcomingHolidaysTitle}
+            </h2>
+          </div>
+
+          {holidaysLoading ? (
+            <div className="flex-1 flex items-center justify-center text-[var(--text-secondary)] text-sm py-8">
+              Chargement…
+            </div>
+          ) : upcomingHolidays.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm py-8">
+              Aucun jour férié à venir.
+            </div>
+          ) : (
+            <div className="space-y-3 flex-1 min-h-[200px]">
+              {upcomingHolidays.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-[#141517]">{h.label}</span>
+                    <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
+                      {formatIsoDateLabel(h.holidayDate)}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    Dans {Math.ceil(
+                      (new Date(`${h.holidayDate}T00:00:00.000Z`).getTime() -
+                        new Date(`${today}T00:00:00.000Z`).getTime()) /
+                        (1000 * 60 * 60 * 24),
+                    )} j
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       <LeaveRequestForm

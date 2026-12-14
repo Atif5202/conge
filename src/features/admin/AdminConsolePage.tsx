@@ -26,6 +26,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AccrualConfigCard } from './components/AccrualConfigCard';
 import { CreateUserCard } from './components/CreateUserCard';
 import { HolidayConfigCard } from './components/HolidayConfigCard';
+import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
 import { OpenApiModal } from './components/OpenApiModal';
 
 export function AdminConsolePage() {
@@ -164,32 +165,6 @@ export function AdminConsolePage() {
     },
   ];
 
-  const requestColumns: TableColumn<LeaveRequestItem>[] = [
-    {
-      key: 'matricule',
-      header: 'Matricule',
-      render: (row) => <span className="font-mono-tabular font-medium">{row.matricule}</span>,
-    },
-    { key: 'agentName', header: 'Agent', render: (row) => <span>{row.agentName}</span> },
-    { key: 'type', header: 'Type', render: (row) => <span>{row.leaveTypeLabel}</span> },
-    {
-      key: 'period',
-      header: 'Période',
-      render: (row) => (
-        <span className="font-mono-tabular text-xs">
-          {formatIsoDateLabel(row.startDate)} - {formatIsoDateLabel(row.endDate)}
-        </span>
-      ),
-    },
-    {
-      key: 'days',
-      header: 'Jours',
-      align: 'right',
-      render: (row) => <span className="font-mono-tabular">{row.workingDays} j</span>,
-    },
-    { key: 'status', header: 'Statut', render: (row) => <StatusBadge status={row.status} /> },
-  ];
-
   const notificationColumns: TableColumn<NotificationLogItem>[] = [
     {
       key: 'createdAt',
@@ -293,10 +268,10 @@ export function AdminConsolePage() {
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">
           {messages.admin.allRequestsTitle}
         </h3>
-        <DataTable
-          columns={requestColumns}
+        {/* Table partagée : toutes les demandes (vue Admin) */}
+        <LeaveRequestTable
           rows={requests?.items ?? []}
-          rowKey={(row) => row.id}
+          role="admin"
           loading={loading}
           page={requests?.page ?? 1}
           totalPages={requests?.totalPages ?? 1}

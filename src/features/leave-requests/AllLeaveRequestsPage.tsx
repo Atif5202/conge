@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { getMessages } from '../../shared/i18n';
+import type { LeaveRequestItem, PaginatedResult } from '../../shared/types';
+import { Alert } from '../../shared/ui/Alert';
+import { Button } from '../../shared/ui/Button';
+import { Input } from '../../shared/ui/Input';
+import { Modal } from '../../shared/ui/Modal';
+import { Select } from '../../shared/ui/Select';
+import { useAuth } from '../auth/AuthContext';
+import { LeaveRequestFilters } from './components/LeaveRequestFilters';
+import { LeaveRequestTable } from './components/LeaveRequestTable';
+import { LeaveRequestDetail } from './components/LeaveRequestDetail';
+
+interface AllLeaveRequestsPageProps {}
+
+export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
+  const messages = getMessages('fr');
+  const { user, refreshProfile } = useAuth();
+
+  const [page, setPage] = useState<number>(1);
+  const [pageSize] = useState<number>(10);
+  const [requests, setRequests] = useState<PaginatedResult<LeaveRequestItem> | null>(null);
+  const [leaveTypes, setLeaveTypes] = useState<Array<{ id: number; label: string }>>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Filters
+  const [search, setSearch] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [startDateFilter, setStartDateFilter] = useState<string>('');
+  const [endDateFilter, setEndDateFilter] = useState<string>('');
+
+  // Modals
+  const [viewModalOpen, setViewModalOpen] = useState<boolean>(false);
+  const [editModalOpen, setEditModalOpen] = useState<boolean>(false);
+  const [selectedRequest, setSelectedRequest] = useState<LeaveRequestItem | null>(null);
+
+  // Edit form state
+  const [editLeaveTypeId, setEditLeaveTypeId] = useState<string>('');
+  const [editStartDate, setEditStartDate] = useState<string>('');
+  const [editEndDate, setEditEndDate] = useState<string>('');
+  const [editHalfDay, setEditHalfDay] = useState<'none' | 'morning' | 'afternoon'>('none');
+  const [editReason, setEditReason] = useState<string>('');
+  const [editLoading, setEditLoading] = useState<boolean>(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadLeaveTypes = useCallback(async () => {
+    try {
+      type LeaveTypeResponse = { items: Array<{ id: number; code: string; label: string }> };
+      const res = await apiRequest<LeaveTypeResponse>('/leave-requests/types');
+      setLeaveTypes(res.items.map((t) => ({ id: t.id, label: t.label })));
+    } catch {
+      // Silent failure; edit modal will have empty type list
+    }
+  }, []);
+
+  const loadRequests = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      if (statusFilter) {
+        params.set('status', statusFilter);
+      }
+      if (startDateFilter) {
+        params.set('startDate', startDateFilter);
+      }
+      if (endDateFilter) {
+        params.set('endDate', endDateFilter);
+      }
+      if (search) {
+        params.set('search', search);
+      }
+
+      const res = await apiRequest<PaginatedResult<LeaveRequestItem>>(
+        `/leave-requests/mine?${params.toString()}`,
+        { signal: controller.signal },
+      );
+      setRequests(res);
+    } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
+    }
+  }, [page, pageSize, search, statusFilter, startDateFilter, endDateFilter, messages.app.unexpectedError]);
+
+  useEffect(() => {
+    void loadLeaveTypes();
+    void loadRequests();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadLeaveTypes, loadRequests]);
+
+  const handleCancel = async (requestId: number) => {
+    setError(null);
+    try {
+      const res = await apiRequest<{ request: LeaveRequestItem; refunded: boolean }>(
+        `/leave-requests/${requestId}/cancel`,
+        { method: 'POST' },
+      );
+      setFeedback(
+        res.refunded
+          ? messages.leaveRequests.cancelRefundSuccess
+          : messages.leaveRequests.cancelSuccess,
+      );
+      setPage(1);
+      void loadRequests();
+      await refreshProfile();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!selectedRequest) return;
+    setEditLoading(true);
+    setError(null);
+    try {
+      await apiRequest<LeaveRequestItem>(`/leave-requests/${selectedRequest.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          leaveTypeId: Number(editLeaveTypeId),
+          startDate: editStartDate,
+          endDate: editEndDate,
+          halfDay: editHalfDay,
+          reason: editReason,
+        }),
+      });
+      setFeedback(messages.leaveRequests.updateSuccess);
+      setEditModalOpen(false);
+      setSelectedRequest(null);
+      void loadRequests();
+      await refreshProfile();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const openEdit = (row: LeaveRequestItem) => {
+    setSelectedRequest(row);
+    setEditLeaveTypeId(String(row.leaveTypeId));
+    setEditStartDate(row.startDate);
+    setEditEndDate(row.endDate);
+    setEditHalfDay(row.halfDay);
+    setEditReason(row.reason);
+    setEditModalOpen(true);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--text-primary)]">
+            {messages.leaveRequests.allRequestsTitle}
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            {messages.leaveRequests.allRequestsSubtitle}
+          </p>
+        </div>
+      </div>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
+
+      {/* Filtres partagés */}
+      <LeaveRequestFilters
+        search={search}
+        statusFilter={statusFilter}
+        startDateFilter={startDateFilter}
+        endDateFilter={endDateFilter}
+        onSearchChange={(v) => {
+          setSearch(v);
+          setPage(1);
+        }}
+        onStatusChange={(v) => {
+          setStatusFilter(v);
+          setPage(1);
+        }}
+        onStartDateChange={(v) => {
+          setStartDateFilter(v);
+          setPage(1);
+        }}
+        onEndDateChange={(v) => {
+          setEndDateFilter(v);
+          setPage(1);
+        }}
+        onReset={() => {
+          setSearch('');
+          setStatusFilter('');
+          setStartDateFilter('');
+          setEndDateFilter('');
+          setPage(1);
+          void loadRequests();
+        }}
+      />
+
+      {/* Table partagée */}
+      <LeaveRequestTable
+        rows={requests?.items ?? []}
+        role="agent"
+        loading={loading}
+        page={requests?.page ?? 1}
+        totalPages={requests?.totalPages ?? 1}
+        total={requests?.total ?? 0}
+        onPageChange={setPage}
+        onView={(requestId) => {
+          const req = requests?.items.find((r) => r.id === requestId);
+          if (req) {
+            setSelectedRequest(req);
+            setViewModalOpen(true);
+          }
+        }}
+        onEdit={(requestId) => {
+          const req = requests?.items.find((r) => r.id === requestId);
+          if (req) {
+            openEdit(req);
+          }
+        }}
+        onCancel={handleCancel}
+      />
+
+      {/* View Modal (utilise le composant partagé LeaveRequestDetail) */}
+      <Modal
+        open={viewModalOpen}
+        title={messages.leaveRequests.modalTitle}
+        onClose={() => {
+          setViewModalOpen(false);
+          setSelectedRequest(null);
+        }}
+      >
+        {selectedRequest && <LeaveRequestDetail request={selectedRequest} />}
+        {selectedRequest?.status === 'pending' && (
+          <div className="pt-4 flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setViewModalOpen(false);
+                openEdit(selectedRequest);
+              }}
+            >
+              {messages.leaveRequests.editAction}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setViewModalOpen(false);
+                void handleCancel(selectedRequest.id);
+              }}
+            >
+              {messages.leaveRequests.cancelActionLabel}
+            </Button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Edit Modal */}
+      <Modal
+        open={editModalOpen}
+        title="Modifier la demande"
+        onClose={() => {
+          setEditModalOpen(false);
+          setSelectedRequest(null);
+        }}
+      >
+        {selectedRequest && (
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Type d'absence
+              </label>
+              <Select
+                label=" "
+                value={editLeaveTypeId}
+                options={leaveTypes.map((t) => ({ value: String(t.id), label: t.label }))}
+                onChange={(e) => setEditLeaveTypeId(e.target.value)}
+                className="w-full"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                  Date de début
+                </label>
+                <Input
+                  label=" "
+                  type="date"
+                  value={editStartDate}
+                  onChange={(e) => setEditStartDate(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                  Date de fin
+                </label>
+                <Input
+                  label=" "
+                  type="date"
+                  value={editEndDate}
+                  onChange={(e) => setEditEndDate(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Demi-journée
+              </label>
+              <Select
+                label=" "
+                value={editHalfDay}
+                options={[
+                  { value: 'none', label: messages.halfDay.none },
+                  { value: 'morning', label: messages.halfDay.morning },
+                  { value: 'afternoon', label: messages.halfDay.afternoon },
+                ]}
+                onChange={(e) => setEditHalfDay(e.target.value as 'none' | 'morning' | 'afternoon')}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Motif
+              </label>
+              <textarea
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                rows={3}
+                className="w-full min-h-[96px] rounded-xl border bg-white px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border-[var(--border-hairline)] focus:border-[#141517]"
+                placeholder="Précisez le motif de votre absence"
+              />
+            </div>
+          </div>
+        )}
+        <div className="pt-4 flex items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setEditModalOpen(false);
+              setSelectedRequest(null);
+            }}
+            disabled={editLoading}
+          >
+            Annuler
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            onClick={handleUpdate}
+            disabled={editLoading || !selectedRequest}
+          >
+            {editLoading ? 'Enregistrement...' : messages.leaveRequests.submitButton}
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ import type {
   AuthSessionResponse,
   BootstrapAdminInput,
   BootstrapStatusResponse,
+  RoleCode,
   UserProfile,
 } from '../../shared/types';
 import type { EmailPayload } from './notification-service';
@@ -103,9 +104,9 @@ export class AuthService {
         throw new ConflictError("L'espace est déjà initialisé.");
       }
 
-      const role = await this.db.prepare("SELECT id FROM roles WHERE code = 'admin'").get();
+      const role = await this.db.prepare("SELECT id FROM roles WHERE code = 'superadmin'").get();
       if (!role) {
-        throw new Error("Le rôle administrateur est absent. Vérifiez les migrations et les données initiales.");
+        throw new Error("Le rôle super administrateur est absent. Vérifiez les migrations et les données initiales.");
       }
       const result = await this.db
         .prepare(`
@@ -131,12 +132,64 @@ export class AuthService {
         action: 'bootstrap_initialized',
         targetType: 'user',
         targetId: String(userId),
-        details: 'Création du premier compte administrateur.',
+        details: 'Création du premier compte super administrateur.',
         createdAtUtc: now,
       });
     });
 
     return { initializedCount: 1, matricule: input.matricule };
+  }
+
+  async createClient(
+    actor: UserProfile,
+    input: {
+      matricule: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      role: RoleCode;
+      password: string;
+      teamId: number | null;
+    },
+  ): Promise<{ userId: number; matricule: string }> {
+    // Seul un superadmin peut créer des clients
+    if (actor.role !== 'superadmin') {
+      throw new ForbiddenError('Seul le super administrateur peut créer des comptes clients.');
+    }
+
+    const now = new Date().toISOString();
+    const passwordHash = hashPassword(input.password);
+
+    // Vérifier que le matricule n'existe pas déjà
+    const existing = await this.authRepo.findUserByMatricule(input.matricule);
+    if (existing) {
+      throw new ConflictError('Ce matricule est déjà utilisé.');
+    }
+
+    const result = await runInTransaction(this.db, async () => {
+      const roleRow = await this.db.prepare('SELECT id FROM roles WHERE code = ?').get([input.role]);
+      if (!roleRow) {
+        throw new ValidationError(`Rôle inconnu : ${input.role}`);
+      }
+
+      const insertResult = await this.db
+        .prepare(`INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc) VALUES (?, ?, ?, ?, ?, ?, 'Europe/Paris', ?, 1, ?)`)
+        .run([input.matricule, input.firstName, input.lastName, input.email, Number(roleRow.id), input.teamId, passwordHash, now]);
+      const userId = insertResult.lastInsertRowid;
+      await this.balanceRepo.setBalanceForUser(userId, 0, now);
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        action: 'client_created',
+        targetType: 'user',
+        targetId: String(userId),
+        details: `Création du compte client ${input.matricule} (${input.role}).`,
+        createdAtUtc: now,
+      });
+      return userId;
+    });
+
+    return { userId: Number(result), matricule: input.matricule };
   }
 
   async login(matricule: string, password: string): Promise<AuthSessionResponse> {

@@ -28,6 +28,7 @@ export interface AppContext {
   notificationService: NotificationService;
   adminService: AdminService;
   calendarService: CalendarService;
+  dbAvailable: boolean;
 }
 
 function isOriginAllowed(origin: string, req: Request, config: AppEnvConfig): boolean {
@@ -48,10 +49,11 @@ function isOriginAllowed(origin: string, req: Request, config: AppEnvConfig): bo
 }
 
 export function createApiApp(
-  db: Database,
+  db: Database | undefined,
   config: AppEnvConfig,
-  options?: { emailTransport?: EmailTransport },
+  options?: { emailTransport?: EmailTransport; dbAvailable?: boolean },
 ): AppContext {
+  const dbAvailable = options?.dbAvailable ?? false;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -94,14 +96,32 @@ export function createApiApp(
     next();
   });
 
-  const notificationService = new NotificationService(db, config, options?.emailTransport);
-  const authService = new AuthService(db, config, {
+  // Middleware : si la base de données est indisponible, les routes API
+  // retournent 503 (Service Unavailable) au lieu de planter. Le SPA reste
+  // accessible via les fichiers statiques / Vite.
+  app.use('/api', (_req, res, next) => {
+    if (!dbAvailable) {
+      res.status(503).json({
+        error: 'Base de données indisponible. Veuillez réessayer plus tard.',
+        code: 'DATABASE_UNAVAILABLE',
+      });
+      return;
+    }
+    next();
+  });
+
+  // db est garanti non-undefined ici car le middleware ci-dessus bloque
+  // toutes les routes API quand dbAvailable est false.
+  const dbForServices = db as Database;
+
+  const notificationService = new NotificationService(dbForServices, config, options?.emailTransport);
+  const authService = new AuthService(dbForServices, config, {
     emailSender: (payload) => notificationService.sendDirectEmail(payload),
   });
-  const balanceService = new BalanceService(db, config);
-  const leaveRequestService = new LeaveRequestService(db, notificationService);
-  const adminService = new AdminService(db, config);
-  const calendarService = new CalendarService(db);
+  const balanceService = new BalanceService(dbForServices, config);
+  const leaveRequestService = new LeaveRequestService(dbForServices, notificationService);
+  const adminService = new AdminService(dbForServices, config);
+  const calendarService = new CalendarService(dbForServices);
 
   const requireAuth = createAuthMiddleware(authService);
   const apiRateLimiter = createRateLimiter(config.rateLimitWindowMs, config.rateLimitMax);
@@ -111,7 +131,7 @@ export function createApiApp(
 
   app.get('/api/health', async (_req, res) => {
     try {
-      const row = (await db.prepare('SELECT 1 AS ok').get()) as { ok: number } | undefined;
+      const row = (await dbForServices.prepare('SELECT 1 AS ok').get()) as { ok: number } | undefined;
       if (!row || row.ok !== 1) {
         res.status(503).json({ status: 'degraded', db: 'error' });
         return;
@@ -162,5 +182,6 @@ export function createApiApp(
     notificationService,
     adminService,
     calendarService,
+    dbAvailable,
   };
 }

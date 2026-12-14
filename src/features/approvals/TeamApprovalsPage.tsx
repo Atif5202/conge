@@ -19,12 +19,12 @@ import {
 } from '../../shared/working-days';
 import { useAuth } from '../auth/AuthContext';
 import { ApprovalDecisionModal } from './ApprovalDecisionModal';
+import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
 
 export function TeamApprovalsPage() {
   const messages = getMessages('fr');
   const { user } = useAuth();
   const [month, setMonth] = useState<string>('');
-  const [reqPage, setReqPage] = useState<number>(1);
   const [balPage, setBalPage] = useState<number>(1);
   const [txPage, setTxPage] = useState<number>(1);
 
@@ -44,7 +44,7 @@ export function TeamApprovalsPage() {
     setLoading(true);
     setError(null);
     try {
-      const reqParams = new URLSearchParams({ page: String(reqPage), pageSize: '8' });
+      const reqParams = new URLSearchParams({ page: '1', pageSize: '8' });
       const balParams = new URLSearchParams({ page: String(balPage), pageSize: '8' });
       const txParams = new URLSearchParams({ page: String(txPage), pageSize: '8' });
       if (month) {
@@ -68,18 +68,35 @@ export function TeamApprovalsPage() {
     } finally {
       setLoading(false);
     }
-  }, [month, reqPage, balPage, txPage, messages.app.unexpectedError]);
+  }, [month, balPage, txPage, messages.app.unexpectedError]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const handleApprove = async (requestId: number) => {
+    setSelectedRequest(null);
+    setSelectedDecision(null);
+    await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'approve', comment: '' }),
+    });
+    setFeedback(messages.approvals.approvedSuccess);
+    await loadAll();
+  };
+
+  const handleReject = async (requestId: number) => {
+    const req = requests?.items.find((r) => r.id === requestId);
+    if (!req) return;
+    setSelectedRequest(req);
+    setSelectedDecision('reject');
+  };
 
   const handleDecisionSubmit = async (
     requestId: number,
     decision: 'approve' | 'reject',
     comment: string,
   ) => {
-    setFeedback(null);
     await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
       method: 'POST',
       body: JSON.stringify({ decision, comment }),
@@ -91,78 +108,6 @@ export function TeamApprovalsPage() {
     );
     await loadAll();
   };
-
-  const requestColumns: TableColumn<LeaveRequestItem>[] = [
-    {
-      key: 'matricule',
-      header: 'Matricule',
-      render: (row) => <span className="font-mono-tabular font-medium">{row.matricule}</span>,
-    },
-    {
-      key: 'agent',
-      header: 'Agent',
-      render: (row) => <span>{row.agentName}</span>,
-    },
-    {
-      key: 'type',
-      header: 'Type',
-      render: (row) => <span>{row.leaveTypeLabel}</span>,
-    },
-    {
-      key: 'period',
-      header: 'Période',
-      render: (row) => (
-        <span className="font-mono-tabular text-xs">
-          {formatIsoDateLabel(row.startDate)} - {formatIsoDateLabel(row.endDate)}
-        </span>
-      ),
-    },
-    {
-      key: 'days',
-      header: 'Jours',
-      align: 'right',
-      render: (row) => <span className="font-mono-tabular">{row.workingDays} j</span>,
-    },
-    {
-      key: 'status',
-      header: 'Statut',
-      render: (row) => <StatusBadge status={row.status} />,
-    },
-    {
-      key: 'actions',
-      header: 'Traitement',
-      align: 'right',
-      render: (row) => {
-        if (row.status !== 'pending' || row.userId === user?.id) {
-          return <span className="text-xs text-[var(--text-muted)]">—</span>;
-        }
-        return (
-          <div className="inline-flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                setSelectedRequest(row);
-                setSelectedDecision('approve');
-              }}
-            >
-              {messages.approvals.approveButton}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setSelectedRequest(row);
-                setSelectedDecision('reject');
-              }}
-            >
-              {messages.approvals.rejectButton}
-            </Button>
-          </div>
-        );
-      },
-    },
-  ];
 
   const balanceColumns: TableColumn<BalanceSummary>[] = [
     {
@@ -229,8 +174,7 @@ export function TeamApprovalsPage() {
             options={monthOptions}
             onChange={(e) => {
               setMonth(e.target.value);
-              setReqPage(1);
-              setTxPage(1);
+              setBalPage(1);
             }}
           />
         </div>
@@ -239,16 +183,16 @@ export function TeamApprovalsPage() {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <DataTable
-        columns={requestColumns}
+      {/* Table partagée : demandes de l'équipe */}
+      <LeaveRequestTable
         rows={requests?.items ?? []}
-        rowKey={(row) => row.id}
+        role="manager"
         loading={loading}
-        emptyMessage={messages.approvals.empty}
         page={requests?.page ?? 1}
         totalPages={requests?.totalPages ?? 1}
         total={requests?.total ?? 0}
-        onPageChange={setReqPage}
+        onApprove={handleApprove}
+        onReject={handleReject}
       />
 
       <div className="space-y-8">

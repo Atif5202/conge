@@ -16,6 +16,9 @@ export interface LeaveRequestFilter {
   matricule?: string;
   month?: string;
   status?: LeaveStatus;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
   page: number;
   pageSize: number;
 }
@@ -85,19 +88,20 @@ export class LeaveRequestRepository {
 
   async listLeaveTypes(): Promise<LeaveTypeItem[]> {
     const rows = (await this.db
-      .prepare('SELECT id, code, label, is_active AS isActive FROM leave_types WHERE is_active = 1 ORDER BY id ASC')
+      .prepare('SELECT id, code, label, is_active AS isActive, is_system AS isSystem FROM leave_types WHERE is_active = 1 ORDER BY id ASC')
       .all()) as Array<Record<string, unknown>>;
     return rows.map((row) => ({
       id: Number(row.id),
       code: String(row.code),
       label: String(row.label),
       isActive: Number(row.isActive) === 1,
+      isSystem: Number(row.isSystem) === 1,
     }));
   }
 
   async findLeaveTypeById(leaveTypeId: number): Promise<LeaveTypeItem | null> {
     const row = (await this.db
-      .prepare('SELECT id, code, label, is_active AS isActive FROM leave_types WHERE id = ? AND is_active = 1')
+      .prepare('SELECT id, code, label, is_active AS isActive, is_system AS isSystem FROM leave_types WHERE id = ? AND is_active = 1')
       .get([leaveTypeId])) as Record<string, unknown> | undefined;
     if (!row) {
       return null;
@@ -107,6 +111,7 @@ export class LeaveRequestRepository {
       code: String(row.code),
       label: String(row.label),
       isActive: Number(row.isActive) === 1,
+      isSystem: Number(row.isSystem) === 1,
     };
   }
 
@@ -208,6 +213,24 @@ export class LeaveRequestRepository {
     if (filter.status) {
       conditions.push('lr.status = ?');
       params.push(filter.status);
+    }
+
+    if (filter.search && filter.search.trim().length > 0) {
+      const escape = escapeLikePattern(filter.search.trim());
+      conditions.push(
+        '(lt.label LIKE ? ESCAPE \\\\\\\\ OR lr.reason LIKE ? ESCAPE \\\\\\\\ OR u.first_name || \' \' || u.last_name LIKE ? ESCAPE \\\\\\\\)',
+      );
+      params.push(`%${escape}%`, `%${escape}%`, `%${escape}%`);
+    }
+
+    if (filter.startDate) {
+      conditions.push('lr.start_date >= ?');
+      params.push(filter.startDate);
+    }
+
+    if (filter.endDate) {
+      conditions.push('lr.end_date <= ?');
+      params.push(filter.endDate);
     }
 
     if (filter.month) {

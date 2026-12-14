@@ -7,10 +7,12 @@ import type { NavItemConfig, NavTab } from './navigation';
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   'my-space': '/espace-personnel',
+  'my-requests': '/mes-demandes',
   calendar: '/calendrier',
   approvals: '/approbations',
   hr: '/rh',
   admin: '/admin',
+  'super-admin': '/super-admin',
 };
 
 interface TopHeaderProps {
@@ -44,10 +46,12 @@ export function TopHeader({
   // Synchronise activeTab avec l'URL actuelle
   const pathToTab: Record<string, NavTab> = {
     '/espace-personnel': 'my-space',
+    '/mes-demandes': 'my-requests',
     '/calendrier': 'calendar',
     '/approbations': 'approvals',
     '/rh': 'hr',
     '/admin': 'admin',
+    '/super-admin': 'super-admin',
   };
   const pathTab = pathToTab[location.pathname];
   if (pathTab && pathTab !== activeTab) {
@@ -93,9 +97,9 @@ export function TopHeader({
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{messages.app.logout}</span>
             </Button>
-            <Button variant="soft" size="sm" onClick={onJumpToNewRequest}>
+            <Button variant="danger" size="sm" onClick={onJumpToNewRequest}>
               <Plus className="h-3.5 w-3.5" />
-              <span>Nouvelle demande</span>
+              <span>Créer une demande</span>
             </Button>
           </div>
         </div>

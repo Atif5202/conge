@@ -1,8 +1,8 @@
-import { Calendar, CheckSquare, FileText, Settings, Users, type LucideIcon } from 'lucide-react';
+import { Calendar, CheckSquare, FileText, History, Shield, Settings, Users, type LucideIcon } from 'lucide-react';
 import { getMessages } from '../shared/i18n';
 import type { RoleCode } from '../shared/types';
 
-export type NavTab = 'my-space' | 'calendar' | 'approvals' | 'hr' | 'admin';
+export type NavTab = 'my-space' | 'calendar' | 'approvals' | 'hr' | 'admin' | 'my-requests' | 'super-admin';
 
 export interface NavItemConfig {
   id: NavTab;
@@ -15,6 +15,7 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
   const messages = getMessages('fr');
   const items: NavItemConfig[] = [
     { id: 'my-space', label: messages.nav.mySpace, icon: FileText, visible: true },
+    { id: 'my-requests', label: messages.nav.myRequests, icon: History, visible: true },
     { id: 'calendar', label: messages.nav.calendar, icon: Calendar, visible: true },
     {
       id: 'approvals',
@@ -33,6 +34,12 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
       label: messages.nav.admin,
       icon: Settings,
       visible: role === 'admin',
+    },
+    {
+      id: 'super-admin',
+      label: messages.nav.superAdmin,
+      icon: Shield,
+      visible: role === 'superadmin',
     },
   ];
   return items.filter((item) => item.visible);

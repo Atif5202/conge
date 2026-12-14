@@ -16,6 +16,8 @@ import type {
 } from '../../shared/types';
 import { calculateWorkingDays, datesOverlap } from '../../shared/working-days';
 import type { NotificationService } from './notification-service';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export class LeaveRequestService {
   private readonly db: Database;
@@ -42,10 +44,22 @@ export class LeaveRequestService {
     userId: number;
     month?: string;
     status?: LeaveStatus;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<LeaveRequestItem>> {
-    return this.leaveRepo.listRequests(input);
+    return this.leaveRepo.listRequests({
+      userId: input.userId,
+      month: input.month,
+      status: input.status,
+      search: input.search,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      page: input.page,
+      pageSize: input.pageSize,
+    });
   }
 
   async listTeamRequests(input: {
@@ -152,6 +166,7 @@ export class LeaveRequestService {
       halfDay: HalfDayOption;
       reason: string;
     },
+    files?: Express.Multer.File[],
   ): Promise<LeaveRequestItem> {
     const messages = getMessages('fr');
     const leaveType = await this.leaveRepo.findLeaveTypeById(input.leaveTypeId);
@@ -190,6 +205,9 @@ export class LeaveRequestService {
     }
 
     const nowUtc = new Date().toISOString();
+    const uploadDir = path.resolve(process.cwd(), 'uploads', 'leave-attachments');
+    fs.mkdirSync(uploadDir, { recursive: true });
+
     const requestId = await runInTransaction(this.db, async () => {
       const id = await this.leaveRepo.create({
         userId: actor.id,
@@ -201,6 +219,26 @@ export class LeaveRequestService {
         reason: input.reason,
         createdAtUtc: nowUtc,
       });
+
+      // Enregistre les pièces jointes
+      if (files && files.length > 0) {
+        const insertAttachment = this.db.prepare(`
+          INSERT INTO leave_request_attachments
+          (leave_request_id, original_name, stored_name, mime_type, size_bytes, storage_path, created_at_utc)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const f of files) {
+          await insertAttachment.run([
+            id,
+            f.originalname,
+            f.filename,
+            f.mimetype,
+            f.size,
+            f.path,
+            nowUtc,
+          ]);
+        }
+      }
 
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
@@ -220,6 +258,114 @@ export class LeaveRequestService {
       throw new NotFoundError('Demande créée introuvable.');
     }
     return created;
+  }
+
+  async updateRequest(
+    actor: UserProfile,
+    requestId: number,
+    input: {
+      leaveTypeId?: number;
+      startDate?: string;
+      endDate?: string;
+      halfDay?: HalfDayOption;
+      reason?: string;
+    },
+  ): Promise<LeaveRequestItem> {
+    const messages = getMessages('fr');
+    const existing = await this.leaveRepo.findById(requestId);
+    if (!existing) {
+      throw new NotFoundError('Demande introuvable.');
+    }
+
+    if (existing.userId !== actor.id) {
+      throw new ForbiddenError('Vous ne pouvez modifier que vos propres demandes.');
+    }
+
+    if (existing.status !== 'pending') {
+      throw new ConflictError('Seule une demande en attente peut être modifiée.');
+    }
+
+    const startDate = input.startDate ?? existing.startDate;
+    const endDate = input.endDate ?? existing.endDate;
+    const halfDay = input.halfDay ?? existing.halfDay;
+    const reason = input.reason ?? existing.reason;
+    const leaveTypeId = input.leaveTypeId ?? existing.leaveTypeId;
+
+    const leaveType = await this.leaveRepo.findLeaveTypeById(leaveTypeId);
+    if (!leaveType) {
+      throw new ValidationError('Type de congé invalide.');
+    }
+
+    const holidayDates = await this.adminRepo.listHolidayDates();
+    const workingDays = calculateWorkingDays({
+      startDate,
+      endDate,
+      halfDay,
+      holidayDates,
+    });
+
+    if (workingDays <= 0) {
+      throw new ValidationError(messages.leaveRequests.zeroWorkingDaysError);
+    }
+
+    const activeRequests = await this.leaveRepo.listActiveRequestsForUser(actor.id);
+    const hasOverlap = activeRequests.some((req) =>
+      req.id !== requestId && datesOverlap(startDate, endDate, req.startDate, req.endDate),
+    );
+    if (hasOverlap) {
+      throw new ConflictError('Cette demande chevauche une autre demande active sur la même période.');
+    }
+
+    const availableDays = await this.balanceRepo.getBalanceForUser(actor.id);
+    if (availableDays < workingDays) {
+      throw new ValidationError(
+        formatMessage(messages.leaveRequests.insufficientBalanceError, {
+          available: availableDays,
+          requested: workingDays,
+        }),
+      );
+    }
+
+    const nowUtc = new Date().toISOString();
+
+    await this.leaveRepo.updateStatus({
+      requestId: existing.id,
+      status: existing.status,
+      decisionComment: existing.decisionComment,
+      decidedByUserId: existing.decidedByMatricule ? null : null,
+      decidedAtUtc: existing.decidedAtUtc,
+      updatedAtUtc: nowUtc,
+    });
+
+    await this.db
+      .prepare(`
+        UPDATE leave_requests
+        SET leave_type_id = ?,
+            start_date = ?,
+            end_date = ?,
+            half_day = ?,
+            working_days = ?,
+            reason = ?,
+            updated_at_utc = ?
+        WHERE id = ?
+      `)
+      .run([leaveTypeId, startDate, endDate, halfDay, workingDays, reason, nowUtc, requestId]);
+
+    await this.adminRepo.insertAuditLog({
+      actorUserId: actor.id,
+      actorMatricule: actor.matricule,
+      action: 'leave_request_updated',
+      targetType: 'leave_request',
+      targetId: String(requestId),
+      details: `Modification demande ${leaveType.code} du ${startDate} au ${endDate} (${workingDays} j).`,
+      createdAtUtc: nowUtc,
+    });
+
+    const updated = await this.leaveRepo.findById(requestId);
+    if (!updated) {
+      throw new NotFoundError('Demande introuvable après mise à jour.');
+    }
+    return updated;
   }
 
   async cancelRequest(

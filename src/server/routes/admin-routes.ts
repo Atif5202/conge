@@ -24,7 +24,7 @@ export function createHrRouter(
   requireAuth: RequestHandler,
 ): Router {
   const router = Router();
-  const hrOrAdmin = requireRole('hr', 'admin');
+  const hrOrAdmin = requireRole('hr', 'admin', 'superadmin');
 
   router.get('/balances', requireAuth, hrOrAdmin, async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -90,7 +90,7 @@ export function createAdminRouter(
   requireAuth: RequestHandler,
 ): Router {
   const router = Router();
-  const adminOnly = requireRole('admin');
+  const adminOnly = requireRole('admin', 'superadmin');
 
   router.get('/balances', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {

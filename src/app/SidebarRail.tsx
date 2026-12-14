@@ -15,18 +15,22 @@ interface SidebarRailProps {
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   'my-space': '/espace-personnel',
+  'my-requests': '/mes-demandes',
   calendar: '/calendrier',
   approvals: '/approbations',
   hr: '/rh',
   admin: '/admin',
+  'super-admin': '/super-admin',
 };
 
 const PATH_TO_TAB: Record<string, NavTab> = {
   '/espace-personnel': 'my-space',
+  '/mes-demandes': 'my-requests',
   '/calendrier': 'calendar',
   '/approbations': 'approvals',
   '/rh': 'hr',
   '/admin': 'admin',
+  '/super-admin': 'super-admin',
 };
 
 export function SidebarRail({

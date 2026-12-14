@@ -176,6 +176,32 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_balance_tx_created ON balance_transactions(created_at_utc);
     `,
   },
+  {
+    version: 3,
+    name: 'leave_request_attachments',
+    sql: `
+      CREATE TABLE IF NOT EXISTS leave_request_attachments (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        leave_request_id INT UNSIGNED NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        stored_name VARCHAR(255) NOT NULL,
+        mime_type VARCHAR(128) NOT NULL,
+        size_bytes INT UNSIGNED NOT NULL,
+        storage_path VARCHAR(512) NOT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+      CREATE INDEX idx_attachments_request ON leave_request_attachments(leave_request_id);
+    `,
+  },
+  {
+    version: 4,
+    name: 'leave_types_system_flag',
+    sql: `
+      ALTER TABLE leave_types ADD COLUMN is_system TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active;
+    `,
+  },
 ];
 
 export async function runMigrations(db: Database): Promise<{ initialized: boolean }> {

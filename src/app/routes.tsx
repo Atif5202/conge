@@ -16,6 +16,11 @@ const MyLeaveRequestsPage = lazy(() =>
     default: m.MyLeaveRequestsPage,
   })),
 );
+const AllLeaveRequestsPage = lazy(() =>
+  import('../features/leave-requests/AllLeaveRequestsPage').then((m) => ({
+    default: m.AllLeaveRequestsPage,
+  })),
+);
 const LeaveCalendarPage = lazy(() =>
   import('../features/calendar/LeaveCalendarPage').then((m) => ({
     default: m.LeaveCalendarPage,
@@ -34,6 +39,11 @@ const HrOverviewPage = lazy(() =>
 const AdminConsolePage = lazy(() =>
   import('../features/admin/AdminConsolePage').then((m) => ({
     default: m.AdminConsolePage,
+  })),
+);
+const SuperAdminPage = lazy(() =>
+  import('../features/super-admin/SuperAdminPage').then((m) => ({
+    default: m.SuperAdminPage,
   })),
 );
 
@@ -63,7 +73,7 @@ function RequireRole({
   allowedRoles,
   children,
 }: {
-  allowedRoles: ('agent' | 'manager' | 'hr' | 'admin')[];
+  allowedRoles: ('agent' | 'manager' | 'hr' | 'admin' | 'superadmin')[];
   children: React.ReactNode;
 }) {
   const { user } = useAuth();
@@ -133,6 +143,10 @@ function AppShellWithRoutes() {
             element={<RequireAuth><MyLeaveRequestsPage /></RequireAuth>}
           />
           <Route
+            path="/mes-demandes"
+            element={<RequireAuth><AllLeaveRequestsPage /></RequireAuth>}
+          />
+          <Route
             path="/calendrier"
             element={<RequireAuth><LeaveCalendarPage /></RequireAuth>}
           />
@@ -155,8 +169,16 @@ function AppShellWithRoutes() {
           <Route
             path="/admin"
             element={
-              <RequireRole allowedRoles={['admin']}>
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
                 <AdminConsolePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/super-admin"
+            element={
+              <RequireRole allowedRoles={['superadmin']}>
+                <SuperAdminPage />
               </RequireRole>
             }
           />

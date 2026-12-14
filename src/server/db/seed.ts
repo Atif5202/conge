@@ -7,13 +7,15 @@ const SEEDED_ROLES = [
   ['manager', 'Manager'],
   ['hr', 'Ressources Humaines'],
   ['admin', 'Administrateur'],
+  ['superadmin', 'Super Administrateur'],
 ] as const;
 
 const SEEDED_LEAVE_TYPES = [
-  ['CP', 'Congés payés'],
+  ['CP', 'Congé payé'],
   ['RTT', 'RTT'],
   ['FAMILLE', 'Événement familial'],
-  ['SANS_SOLDE', 'Congé exceptionnel'],
+  ['PERM_EXC', 'Permission exceptionnelle'],
+  ['PERM_MAL', 'Permission Maladie'],
 ] as const;
 
 const SEEDED_HOLIDAYS: Array<[string, string]> = [
@@ -142,14 +144,13 @@ export async function seedDatabase(
       }
     }
 
-    const leaveTypeCount = await db.prepare('SELECT COUNT(*) AS count FROM leave_types').get();
-    if (Number(leaveTypeCount?.count ?? 0) === 0) {
-      const insertLeaveType = db.prepare(
-        'INSERT INTO leave_types (code, label, is_active) VALUES (?, ?, 1)',
-      );
-      for (const [code, label] of SEEDED_LEAVE_TYPES) {
-        await insertLeaveType.run([code, label]);
-      }
+    // Les 3 types de congé par défaut sont toujours créés s'ils n'existent pas,
+    // même si d'autres types sont déjà présents en base.
+    const insertLeaveType = db.prepare(
+      'INSERT INTO leave_types (code, label, is_active, is_system) VALUES (?, ?, 1, 1) ON DUPLICATE KEY UPDATE is_system = 1',
+    );
+    for (const [code, label] of SEEDED_LEAVE_TYPES) {
+      await insertLeaveType.run([code, label]);
     }
 
     const holidayCount = await db.prepare('SELECT COUNT(*) AS count FROM holidays').get();

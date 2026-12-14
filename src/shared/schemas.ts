@@ -55,6 +55,29 @@ export const createLeaveRequestSchema = z
     path: ['endDate'],
   });
 
+export const updateLeaveRequestSchema = z
+  .object({
+    leaveTypeId: z.number().int().positive('Le type de congé est requis').optional(),
+    startDate: z.string().refine(isValidIsoDate, 'Date de début invalide').optional(),
+    endDate: z.string().refine(isValidIsoDate, 'Date de fin invalide').optional(),
+    halfDay: z.enum(['none', 'morning', 'afternoon']).optional(),
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Le motif doit contenir au moins 3 caractères')
+      .max(400, 'Le motif ne doit pas dépasser 400 caractères')
+      .optional(),
+  })
+  .refine((data) => {
+    if (data.startDate && data.endDate) {
+      return data.startDate <= data.endDate;
+    }
+    return true;
+  }, {
+    message: 'La date de fin doit être postérieure ou égale à la date de début',
+    path: ['endDate'],
+  });
+
 export const processApprovalSchema = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z

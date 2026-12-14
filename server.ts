@@ -5,52 +5,76 @@ import { createServer as createViteServer } from 'vite';
 import { getCurrentYearMonthUtc } from './src/shared/working-days';
 import { createApiApp } from './src/server/app';
 import { loadEnvConfig } from './src/server/config/env';
-import { openDatabase } from './src/server/db/connection';
+import { openDatabase, type Database } from './src/server/db/connection';
 import { runMigrations } from './src/server/db/migrations';
 import { seedDatabase } from './src/server/db/seed';
-import { logError, logInfo } from './src/server/shared/logger';
+import { logError, logInfo, logWarn } from './src/server/shared/logger';
 
 async function startServer() {
   const config = loadEnvConfig();
 
-  const db = openDatabase(config.database);
+  let db: Database | undefined;
+  let dbAvailable = false;
+  let schedulerInterval: NodeJS.Timeout | null = null;
 
-  const migrationResult = await runMigrations(db);
-  if (migrationResult.initialized) {
-    logInfo('database_initialized', {
-      message: 'Base de données initialisée pour la première fois.',
+  try {
+    db = openDatabase(config.database);
+
+    const migrationResult = await runMigrations(db);
+    if (migrationResult.initialized) {
+      logInfo('database_initialized', {
+        message: 'Base de données initialisée pour la première fois.',
+        database: config.database.database,
+      });
+    } else {
+      logInfo('database_already_initialized', {
+        message: 'Base de données déjà initialisée, aucune action nécessaire.',
+        database: config.database.database,
+      });
+    }
+
+    await seedDatabase(db, config.defaultMonthlyAccrual);
+    dbAvailable = true;
+    logInfo('database_ready', {
+      message: 'Base de données connectée et prête.',
       database: config.database.database,
     });
-  } else {
-    logInfo('database_already_initialized', {
-      message: 'Base de données déjà initialisée, aucune action nécessaire.',
+  } catch (error) {
+    dbAvailable = false;
+    logWarn('database_unavailable', {
+      message:
+        'Base de données indisponible. Le serveur démarre en mode dégradé (interface uniquement).',
+      error: error instanceof Error ? error.message : String(error),
       database: config.database.database,
     });
   }
 
-  await seedDatabase(db, config.defaultMonthlyAccrual);
+  const { app, authService, balanceService, notificationService } = createApiApp(
+    db,
+    config,
+    { dbAvailable },
+  );
 
-  const { app, authService, balanceService, notificationService } = createApiApp(db, config);
+  if (dbAvailable && db) {
+    const runMaintenanceTick = async () => {
+      try {
+        await authService.purgeExpiredTokens();
+        await balanceService.runMonthlyAccrual(getCurrentYearMonthUtc());
+        await notificationService.processQueue({ includeRetryableFailed: true });
+      } catch (error) {
+        logError('scheduler_tick_failed', {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
 
-  const runMaintenanceTick = async () => {
-    try {
-      await authService.purgeExpiredTokens();
-      await balanceService.runMonthlyAccrual(getCurrentYearMonthUtc());
-      await notificationService.processQueue({ includeRetryableFailed: true });
-    } catch (error) {
-      logError('scheduler_tick_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
+    await runMaintenanceTick();
 
-  await runMaintenanceTick();
-
-  // Scheduled monthly accrual check (idempotent per period YYYY-MM), token pruning, and notification queue worker
-  const schedulerInterval = setInterval(() => {
-    void runMaintenanceTick();
-  }, 60 * 60 * 1000);
-  schedulerInterval.unref();
+    schedulerInterval = setInterval(() => {
+      void runMaintenanceTick();
+    }, 60 * 60 * 1000);
+    schedulerInterval.unref();
+  }
 
   // Serve static files from the public directory (favicon, images, etc.)
   app.use(express.static(path.resolve(process.cwd(), 'public')));
@@ -93,6 +117,7 @@ async function startServer() {
       port: config.port,
       nodeEnv: config.nodeEnv,
       database: config.database.database,
+      dbAvailable,
     });
   });
 
@@ -103,7 +128,9 @@ async function startServer() {
     }
     shuttingDown = true;
     logInfo('server_shutdown_initiated', { signal });
-    clearInterval(schedulerInterval);
+    if (schedulerInterval) {
+      clearInterval(schedulerInterval);
+    }
 
     const forceExitTimer = setTimeout(() => {
       logError('server_shutdown_forced', { signal });
@@ -112,16 +139,18 @@ async function startServer() {
     forceExitTimer.unref();
 
     httpServer.close(async () => {
-      try {
-        await db.end();
-        logInfo('server_shutdown_completed', { signal });
-        process.exit(0);
-      } catch (error) {
-        logError('database_close_failed', {
-          message: error instanceof Error ? error.message : String(error),
-        });
-        process.exit(1);
+      if (db && dbAvailable) {
+        try {
+          await db.end();
+          logInfo('database_closed', { signal });
+        } catch (error) {
+          logError('database_close_failed', {
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
+      logInfo('server_shutdown_completed', { signal });
+      process.exit(0);
     });
   };
 
@@ -130,8 +159,10 @@ async function startServer() {
 }
 
 startServer().catch((error) => {
+  // Même en cas d'erreur critique au démarrage, on tente de lancer le serveur
+  // pour que l'interface reste accessible (mode dégradé sans DB).
   logError('server_startup_failed', {
     message: error instanceof Error ? error.message : String(error),
   });
-  process.exit(1);
+  // Ne pas quitter : laisser le processus tourner pour servir les fichiers statiques
 });

@@ -1,4 +1,4 @@
-export type RoleCode = 'agent' | 'manager' | 'hr' | 'admin';
+export type RoleCode = 'agent' | 'manager' | 'hr' | 'admin' | 'superadmin';
 
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
@@ -38,6 +38,7 @@ export interface LeaveTypeItem {
   code: string;
   label: string;
   isActive: boolean;
+  isSystem: boolean;
 }
 
 export interface HolidayItem {

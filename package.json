@@ -17,6 +17,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@types/compression": "^1.8.1",
+    "@types/multer": "^2.3.0",
     "@types/nodemailer": "^8.0.2",
     "@vitejs/plugin-react": "^6.1.1",
     "compression": "^1.8.2",
@@ -24,6 +25,7 @@
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "multer": "^2.5.0",
     "mysql2": "^3.26.6",
     "nodemailer": "^10.6.6",
     "react": "^19.0.1",

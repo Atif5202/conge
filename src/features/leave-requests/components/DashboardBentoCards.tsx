@@ -29,12 +29,14 @@ export function DashboardBentoCards({
 }: DashboardBentoCardsProps) {
   const messages = getMessages('fr');
   const totalActiveDays = approvedDays + pendingDays;
+  const projectedDays = Math.max(0, balanceDays - pendingDays);
   const balanceSegments = Math.max(0, Math.min(8, Math.round((balanceDays / 24) * 8)));
   const usedSegments = Math.max(0, Math.min(8, Math.round((totalActiveDays / 24) * 8)));
   const balancePercent = Math.min(100, Math.round((balanceDays / 24) * 100));
 
   return (
     <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      {/* Card 1: Mon solde */}
       <div className="rounded-[24px] bg-[var(--pastel-lavender)] p-5 flex flex-col justify-between gap-5 border border-[#e5e8fb]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -68,18 +70,21 @@ export function DashboardBentoCards({
                   ? 'bg-[var(--pastel-lavender-bar)]'
                   : 'border border-dashed border-[#c4c9d8] bg-white/40'
               }`}
-            />
+/>
           ))}
         </div>
       </div>
 
+      {/* Card 2: Solde Prévisionnel */}
       <div className="rounded-[24px] bg-[var(--pastel-ice)] p-5 flex flex-col justify-between gap-5 border border-[#dcecf7]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
               <Clock3 className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold text-[#141517]">Congés posés</span>
+            <span className="text-sm font-semibold text-[#141517]">
+              {messages.balances.projectedBalanceLabel}
+            </span>
           </div>
           <span className="rounded-full bg-[#141517] px-3 py-1 text-xs font-medium text-white font-mono-tabular whitespace-nowrap">
             {pendingDays} j en attente
@@ -88,27 +93,28 @@ export function DashboardBentoCards({
 
         <div className="flex items-baseline gap-2">
           <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[#141517]">
-            {totalActiveDays}
+            {projectedDays}
           </span>
           <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-            / {approvedDays} j validés
+            / 24 j annuels
           </span>
         </div>
 
         <div className="grid grid-cols-8 gap-1.5" aria-hidden="true">
           {Array.from({ length: 8 }).map((_, idx) => (
             <div
-              key={`used-seg-${idx}`}
+              key={`proj-seg-${idx}`}
               className={`h-9 rounded-lg transition-colors ${
                 idx < usedSegments
                   ? 'bg-[var(--pastel-ice-bar)]'
                   : 'border border-dashed border-[#bccad6] bg-white/40'
               }`}
-            />
+/>
           ))}
         </div>
       </div>
 
+      {/* Card 3: CTA */}
       <div className="rounded-[24px] bg-[#141517] text-white p-5 flex flex-col justify-between gap-5 md:col-span-2 xl:col-span-1">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1.5">

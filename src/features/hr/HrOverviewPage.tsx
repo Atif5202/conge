@@ -9,6 +9,7 @@ import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { buildMonthFilterOptions, formatIsoDateLabel } from '../../shared/working-days';
+import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
 
 export function HrOverviewPage() {
   const messages = getMessages('fr');
@@ -92,32 +93,6 @@ export function HrOverviewPage() {
     },
   ];
 
-  const requestColumns: TableColumn<LeaveRequestItem>[] = [
-    {
-      key: 'matricule',
-      header: 'Matricule',
-      render: (row) => <span className="font-mono-tabular font-medium">{row.matricule}</span>,
-    },
-    { key: 'agentName', header: 'Agent', render: (row) => <span>{row.agentName}</span> },
-    { key: 'type', header: 'Type', render: (row) => <span>{row.leaveTypeLabel}</span> },
-    {
-      key: 'period',
-      header: 'Période',
-      render: (row) => (
-        <span className="font-mono-tabular text-xs">
-          {formatIsoDateLabel(row.startDate)} - {formatIsoDateLabel(row.endDate)}
-        </span>
-      ),
-    },
-    {
-      key: 'days',
-      header: 'Jours',
-      align: 'right',
-      render: (row) => <span className="font-mono-tabular">{row.workingDays} j</span>,
-    },
-    { key: 'status', header: 'Statut', render: (row) => <StatusBadge status={row.status} /> },
-  ];
-
   return (
     <div className="space-y-6">
       <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -168,10 +143,10 @@ export function HrOverviewPage() {
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">
           {messages.hr.requestsTitle}
         </h3>
-        <DataTable
-          columns={requestColumns}
+        {/* Table partagée : toutes les demandes (vue RH) */}
+        <LeaveRequestTable
           rows={requests?.items ?? []}
-          rowKey={(row) => row.id}
+          role="hr"
           loading={loading}
           page={requests?.page ?? 1}
           totalPages={requests?.totalPages ?? 1}
