@@ -6,22 +6,22 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApiApp } from '../src/server/app';
 import { loadEnvConfig } from '../src/server/config/env';
-import { createSqliteBackup } from '../src/server/db/backup';
-import { checkpointAndCloseDatabase, openDatabase } from '../src/server/db/connection';
+import { createMysqlBackup } from '../src/server/db/backup';
 import { runMigrations } from '../src/server/db/migrations';
 import { seedDatabase } from '../src/server/db/seed';
 import { AuthRepository } from '../src/server/repositories/auth-repository';
 import { AuthService } from '../src/server/services/auth-service';
 import type { AuthSessionResponse } from '../src/shared/types';
+import { openTestDatabase, prepareDemoAccountsForTest } from './test-database';
 
 async function startConfiguredServer(overrides: Record<string, string> = {}) {
-  const db = openDatabase(':memory:');
+  const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2);
+  await seedDatabase(db, 2, true);
+  await prepareDemoAccountsForTest(db, 'ValidPass123!');
   const config = loadEnvConfig({
     NODE_ENV: 'test',
     PORT: '0',
-    DB_PATH: ':memory:',
     SESSION_SECRET: 'test-session-secret-with-at-least-32-chars',
     DEFAULT_MONTHLY_ACCRUAL: '2',
     CORS_ORIGINS: 'https://conges.entreprise.fr',
@@ -64,8 +64,6 @@ async function startConfiguredServer(overrides: Record<string, string> = {}) {
 test('security: password reset suppresses resetToken in production and revokes active sessions on confirmation', async () => {
   const ctx = await startConfiguredServer({ NODE_ENV: 'production' });
   try {
-    await ctx.authService.bootstrapAccounts('ValidPass123!');
-
     // Login creates an active session
     const session = await ctx.authService.login('MAT-0102', 'ValidPass123!');
     assert.ok(await ctx.authService.authenticateToken(session.token));
@@ -82,15 +80,15 @@ test('security: password reset suppresses resetToken in production and revokes a
     assert.equal(resetPayload.resetToken, undefined);
 
     // Simulate out-of-band token verification in a dev instance to verify session revocation
-    const devDb = openDatabase(':memory:');
+    const devDb = await openTestDatabase();
     await runMigrations(devDb);
-    await seedDatabase(devDb, 2);
+    await seedDatabase(devDb, 2, true);
+    await prepareDemoAccountsForTest(devDb, 'ValidPass123!');
     const devConfig = loadEnvConfig({
       NODE_ENV: 'development',
       SESSION_SECRET: 'dev-secret-at-least-32-characters-long',
     });
     const devAuth = new AuthService(devDb, devConfig);
-    await devAuth.bootstrapAccounts('ValidPass123!');
     const activeSession = await devAuth.login('MAT-0102', 'ValidPass123!');
     assert.ok(await devAuth.authenticateToken(activeSession.token));
 
@@ -133,8 +131,6 @@ test('security: restrictive CORS blocks unknown origins and enforces security/ca
 test('security & validation: accrual Zod schema, LIKE escaping, and rate limit headers', async () => {
   const ctx = await startConfiguredServer({ RATE_LIMIT_MAX: '12' });
   try {
-    ctx.authService.bootstrapAccounts('ValidPass123!');
-
     const loginRes = await fetch(`${ctx.baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -200,27 +196,25 @@ test('security & validation: accrual Zod schema, LIKE escaping, and rate limit h
   }
 });
 
-test('reliability: deep /api/health check, expired token pruning, and atomic SQLite backup', async () => {
+test('reliability: deep /api/health check, expired token pruning, and MySQL backup', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'conges-audit-'));
-  const dbPath = path.join(tmpDir, 'test.db');
   const backupDir = path.join(tmpDir, 'backups');
 
   try {
-    const db = openDatabase(dbPath);
+    const db = await openTestDatabase();
     await runMigrations(db);
-    await seedDatabase(db, 2);
+    await seedDatabase(db, 2, true);
+    await prepareDemoAccountsForTest(db, 'ValidPass123!');
     const config = loadEnvConfig({
       NODE_ENV: 'test',
-      DB_PATH: dbPath,
       DB_BACKUP_DIR: backupDir,
       SESSION_SECRET: 'backup-test-secret-with-32-characters',
     });
     const { app, authService } = createApiApp(db, config);
-    await authService.bootstrapAccounts('ValidPass123!');
 
     // Insert an expired session and verify purgeExpiredTokens cleans it
     const authRepo = new AuthRepository(db);
-    const camille = authRepo.findUserByMatricule('MAT-0102')!;
+    const camille = (await authRepo.findUserByMatricule('MAT-0102'))!;
     await authRepo.createSession(
       'expired-hash',
       camille.id,
@@ -246,12 +240,12 @@ test('reliability: deep /api/health check, expired token pruning, and atomic SQL
     });
 
     // Verify atomic backup creation while DB exists
-    const backup = createSqliteBackup(dbPath, backupDir, 3);
+    const backup = await createMysqlBackup(db, backupDir, 3);
     assert.ok(fs.existsSync(backup.backupFilePath));
     assert.ok(backup.sizeBytes > 0);
 
     // Close source DB and verify degraded 503 if DB is unreachable
-    checkpointAndCloseDatabase(db, dbPath);
+    await db.close();
     const closedCheck = await new Promise<number>((resolve) => {
       const s = app.listen(0, '127.0.0.1', async () => {
         const p = (s.address() as AddressInfo).port;
@@ -264,7 +258,7 @@ test('reliability: deep /api/health check, expired token pruning, and atomic SQL
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } catch {
-      // Ignore cleanup errors on Windows where SQLite file handles may linger briefly
+      // Ignore cleanup errors on Windows where temporary directory handles may linger briefly.
     }
   }
 });

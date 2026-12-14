@@ -1,38 +1,124 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEnvConfig } from '../src/server/config/env';
-import { openDatabase } from '../src/server/db/connection';
 import { runMigrations } from '../src/server/db/migrations';
 import { seedDatabase } from '../src/server/db/seed';
+import { openTestDatabase, prepareDemoAccountsForTest } from './test-database';
 import { AuthRepository } from '../src/server/repositories/auth-repository';
 import { BalanceRepository } from '../src/server/repositories/balance-repository';
 import { AuthService } from '../src/server/services/auth-service';
 import { BalanceService } from '../src/server/services/balance-service';
 import { NotificationService } from '../src/server/services/notification-service';
-import { AuthError } from '../src/server/shared/errors';
+import { AuthError, ConflictError, ForbiddenError } from '../src/server/shared/errors';
 
 async function setupTestServices() {
-  const db = openDatabase(':memory:');
+  const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2);
+  await seedDatabase(db, 2, true);
+  await prepareDemoAccountsForTest(db, 'ValidPass123!');
   const config = loadEnvConfig({
     PORT: '3000',
-    DB_PATH: ':memory:',
     SESSION_SECRET: 'test-session-secret',
     DEFAULT_MONTHLY_ACCRUAL: '2',
     LOCKOUT_MAX_ATTEMPTS: '3',
     LOCKOUT_MINUTES: '15',
   });
   const authService = new AuthService(db, config);
-  await authService.bootstrapAccounts('ValidPass123!');
   const balanceService = new BalanceService(db, config);
   return { db, config, authService, balanceService };
 }
 
+test('first-run setup creates exactly one administrator and rejects invalid setup tokens', async () => {
+  const db = await openTestDatabase();
+  await runMigrations(db);
+  await seedDatabase(db, 2);
+
+  const config = loadEnvConfig({
+    NODE_ENV: 'production',
+    ADMIN_SETUP_TOKEN: 'a-secure-first-run-setup-token-123456',
+    SESSION_SECRET: 'test-session-secret-with-at-least-32-chars',
+  });
+  const authService = new AuthService(db, config);
+  const status = await authService.getBootstrapStatus();
+  assert.equal(status.needsBootstrap, true);
+  assert.equal(status.setupAvailable, true);
+  assert.equal(status.setupTokenRequired, true);
+
+  const adminInput = {
+    matricule: 'MAT-ADMIN',
+    firstName: 'Alex',
+    lastName: 'Administrateur',
+    email: 'alex.admin@example.test',
+    password: 'StrongAdminPass123!',
+    setupToken: 'invalid-setup-token',
+  };
+  await assert.rejects(() => authService.bootstrapAdministrator(adminInput), ForbiddenError);
+
+  const validInput = { ...adminInput, setupToken: config.adminSetupToken };
+  const results = await Promise.allSettled([
+    authService.bootstrapAdministrator(validInput),
+    authService.bootstrapAdministrator(validInput),
+  ]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(
+    results.filter(
+      (result) =>
+        result.status === 'rejected' && result.reason instanceof ConflictError,
+    ).length,
+    1,
+  );
+
+  const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').get();
+  assert.equal(Number(userCount?.count), 1);
+  const admin = await authService.login(adminInput.matricule, adminInput.password);
+  assert.equal(admin.user.role, 'admin');
+  assert.equal((await authService.getBootstrapStatus()).needsBootstrap, false);
+});
+
+test('startup replaces only the exact unclaimed legacy demo dataset with an empty setup state', async () => {
+  const db = await openTestDatabase();
+  await runMigrations(db);
+  await seedDatabase(db, 2, true);
+  const demoAdmin = await db
+    .prepare("SELECT id FROM users WHERE matricule = 'MAT-0001'")
+    .get();
+  await db.prepare(`
+    INSERT INTO audit_logs
+    (actor_user_id, actor_matricule, action, target_type, target_id, details, created_at_utc)
+    VALUES (?, 'MAT-0001', 'legacy_demo_audit', 'user', '1', 'Preserved audit entry', ?)
+  `).run([Number(demoAdmin?.id), new Date().toISOString()]);
+
+  await seedDatabase(db, 2);
+
+  const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').get();
+  const requestCount = await db.prepare('SELECT COUNT(*) AS count FROM leave_requests').get();
+  const transactionCount = await db
+    .prepare('SELECT COUNT(*) AS count FROM balance_transactions')
+    .get();
+  const auditCount = await db.prepare('SELECT COUNT(*) AS count FROM audit_logs').get();
+  const adminRoleCount = await db
+    .prepare("SELECT COUNT(*) AS count FROM roles WHERE code = 'admin'")
+    .get();
+  const bootstrapStatus = await db
+    .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
+    .get();
+
+  assert.equal(Number(userCount?.count), 0);
+  assert.equal(Number(requestCount?.count), 0);
+  assert.equal(Number(transactionCount?.count), 0);
+  assert.equal(Number(auditCount?.count), 1);
+  const auditActor = await db
+    .prepare("SELECT actor_user_id AS actorUserId FROM audit_logs WHERE action = 'legacy_demo_audit'")
+    .get();
+  assert.equal(auditActor?.actorUserId, null);
+  assert.equal(Number(adminRoleCount?.count), 1);
+  assert.equal(bootstrapStatus?.value, 'pending');
+});
+
 test('monthly accrual adds configurable rate and is idempotent per period', async () => {
   const { db, authService, balanceService } = await setupTestServices();
   const authRepo = new AuthRepository(db);
-  const camille = authRepo.findUserByMatricule('MAT-0102')!;
+  const camille = (await authRepo.findUserByMatricule('MAT-0102'))!;
 
   const before = await balanceService.getUserBalanceOverview({
     userId: camille.id,
@@ -60,7 +146,7 @@ test('monthly accrual adds configurable rate and is idempotent per period', asyn
 test('year-end balances carry over intact without reset or cap', async () => {
   const { db, balanceService } = await setupTestServices();
   const authRepo = new AuthRepository(db);
-  const camille = authRepo.findUserByMatricule('MAT-0102')!;
+  const camille = (await authRepo.findUserByMatricule('MAT-0102'))!;
   const balanceRepo = new BalanceRepository(db);
 
   const startBalance = await balanceRepo.getBalanceForUser(camille.id);

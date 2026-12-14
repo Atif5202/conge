@@ -20,7 +20,12 @@ export const loginSchema = z.object({
 });
 
 export const bootstrapSchema = z.object({
+  matricule: matriculeSchema,
+  firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
+  lastName: z.string().trim().min(1, 'Le nom est requis').max(80),
+  email: z.string().trim().email('Adresse e-mail invalide').max(160),
   password: passwordSchema,
+  setupToken: z.string().max(256).optional(),
 });
 
 export const resetRequestSchema = z.object({

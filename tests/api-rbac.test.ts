@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApiApp } from '../src/server/app';
 import { loadEnvConfig } from '../src/server/config/env';
-import { openDatabase } from '../src/server/db/connection';
 import { runMigrations } from '../src/server/db/migrations';
 import { seedDatabase } from '../src/server/db/seed';
+import { openTestDatabase, prepareDemoAccountsForTest } from './test-database';
 import type { EmailPayload } from '../src/server/services/notification-service';
 import type {
   AuthSessionResponse,
@@ -16,12 +16,12 @@ import type {
 } from '../src/shared/types';
 
 async function startTestServer() {
-  const db = openDatabase(':memory:');
+  const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2);
+  await seedDatabase(db, 2, true);
+  await prepareDemoAccountsForTest(db, 'TestPassword123!');
   const config = loadEnvConfig({
     PORT: '0',
-    DB_PATH: ':memory:',
     SESSION_SECRET: 'integration-secret',
     DEFAULT_MONTHLY_ACCRUAL: '2',
   });
@@ -61,19 +61,31 @@ async function loginAs(baseUrl: string, matricule: string, password: string) {
 test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject, cancel', async () => {
   const ctx = await startTestServer();
   try {
-    // 1. Bootstrap accounts once
+    // Accounts in this test are isolated test fixtures, not production bootstrap accounts.
     const bootstrapRes = await fetch(`${ctx.baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'TestPassword123!' }),
+      body: JSON.stringify({
+        matricule: 'MAT-9999',
+        firstName: 'Test',
+        lastName: 'Admin',
+        email: 'test.admin@organisation.local',
+        password: 'TestPassword123!',
+      }),
     });
-    assert.equal(bootstrapRes.status, 200);
+    assert.equal(bootstrapRes.status, 409);
 
-    // Second bootstrap attempt is blocked
+    // The bootstrap endpoint remains closed when any account already exists.
     const dupBootstrap = await fetch(`${ctx.baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'TestPassword123!' }),
+      body: JSON.stringify({
+        matricule: 'MAT-9999',
+        firstName: 'Test',
+        lastName: 'Admin',
+        email: 'test.admin@organisation.local',
+        password: 'TestPassword123!',
+      }),
     });
     assert.equal(dupBootstrap.status, 409);
 

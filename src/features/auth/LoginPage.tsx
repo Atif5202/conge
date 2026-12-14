@@ -3,6 +3,7 @@ import { apiRequest } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { BootstrapStatusResponse } from '../../shared/types';
 import { BrandMark } from '../../shared/ui/BrandMark';
+import { Alert } from '../../shared/ui/Alert';
 import { useAuth } from './AuthContext';
 import { BootstrapForm } from './components/BootstrapForm';
 import { PasswordResetForm } from './components/PasswordResetForm';
@@ -24,7 +25,11 @@ export function LoginPage() {
       const status = await apiRequest<BootstrapStatusResponse>('/auth/bootstrap-status');
       setBootstrap(status);
     } catch {
-      setBootstrap({ needsBootstrap: false, demoMatricules: [] });
+      setBootstrap({
+        needsBootstrap: false,
+        setupAvailable: false,
+        setupTokenRequired: false,
+      });
     }
   };
 
@@ -56,10 +61,13 @@ export function LoginPage() {
         </div>
 
         <div className="p-6 sm:p-8 flex flex-col justify-center">
-          {bootstrap?.needsBootstrap ? (
+          {bootstrap?.needsBootstrap && !bootstrap.setupAvailable ? (
+            <Alert tone="error">{messages.auth.bootstrapUnavailable}</Alert>
+          ) : bootstrap?.needsBootstrap ? (
             <BootstrapForm
-              demoMatricules={bootstrap.demoMatricules}
-              onBootstrapped={async (infoMessage) => {
+              setupTokenRequired={bootstrap.setupTokenRequired}
+              onBootstrapped={async (matricule, infoMessage) => {
+                setPrefillMatricule(matricule);
                 setStatusInfo(infoMessage);
                 await loadBootstrapStatus();
               }}

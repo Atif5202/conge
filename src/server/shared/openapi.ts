@@ -25,7 +25,7 @@ export function buildOpenApiSpec() {
         get: { summary: 'Vérifier l\'initialisation du premier lancement', security: [], responses: { '200': { description: 'Statut' } } },
       },
       '/auth/bootstrap': {
-        post: { summary: 'Définir le mot de passe initial administrateur et activer les comptes', security: [], responses: { '200': { description: 'Initialisé' } } },
+        post: { summary: 'Créer le premier compte administrateur', security: [], responses: { '200': { description: 'Compte administrateur créé' }, '409': { description: 'Espace déjà initialisé' } } },
       },
       '/auth/login': {
         post: { summary: 'Connexion par matricule et mot de passe', security: [], responses: { '200': { description: 'Session créée' }, '401': { description: 'Identifiants invalides ou compte verrouillé' } } },

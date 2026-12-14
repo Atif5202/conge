@@ -5,9 +5,20 @@ import { runInTransaction } from '../db/connection';
 import { AuthRepository, toPublicProfile, type StoredUserRow } from '../repositories/auth-repository';
 import { BalanceRepository } from '../repositories/balance-repository';
 import { AdminRepository } from '../repositories/admin-repository';
-import { AuthError, ConflictError, NotFoundError, ValidationError } from '../shared/errors';
+import {
+  AuthError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../shared/errors';
 import { logError, logWarn } from '../shared/logger';
-import type { AuthSessionResponse, BootstrapStatusResponse, UserProfile } from '../../shared/types';
+import type {
+  AuthSessionResponse,
+  BootstrapAdminInput,
+  BootstrapStatusResponse,
+  UserProfile,
+} from '../../shared/types';
 import type { EmailPayload } from './notification-service';
 
 export function hashPassword(password: string): string {
@@ -57,31 +68,75 @@ export class AuthService {
 
   async getBootstrapStatus(): Promise<BootstrapStatusResponse> {
     const needsBootstrap = await this.authRepo.needsBootstrap();
+    const setupTokenRequired = this.config.nodeEnv === 'production';
     return {
       needsBootstrap,
-      demoMatricules: needsBootstrap ? await this.authRepo.listDemoAccountSummaries() : [],
+      setupTokenRequired,
+      setupAvailable:
+        !setupTokenRequired || this.config.adminSetupToken.trim().length >= 32,
     };
   }
 
-  async bootstrapAccounts(password: string): Promise<{ initializedCount: number }> {
-    if (await this.authRepo.needsBootstrap() === false) {
-      throw new ConflictError("L'espace est déjà initialisé.");
+  async bootstrapAdministrator(
+    input: BootstrapAdminInput,
+  ): Promise<{ initializedCount: number; matricule: string }> {
+    if (this.config.nodeEnv === 'production') {
+      const expectedToken = Buffer.from(this.config.adminSetupToken);
+      const providedToken = Buffer.from(input.setupToken ?? '');
+      if (
+        expectedToken.length < 32 ||
+        expectedToken.length !== providedToken.length ||
+        !crypto.timingSafeEqual(expectedToken, providedToken)
+      ) {
+        throw new ForbiddenError("Le jeton de première configuration est invalide.");
+      }
     }
 
-    const passwordHash = hashPassword(password);
-    const initializedCount = await this.authRepo.setPasswordHashForAllUnclaimed(passwordHash);
+    const now = new Date().toISOString();
+    const passwordHash = hashPassword(input.password);
+    await runInTransaction(this.db, async () => {
+      const status = await this.db
+        .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status' FOR UPDATE")
+        .get();
+      const userCount = await this.db.prepare('SELECT COUNT(*) AS count FROM users').get();
+      if (status?.value !== 'pending' || Number(userCount?.count ?? 0) > 0) {
+        throw new ConflictError("L'espace est déjà initialisé.");
+      }
 
-    await this.adminRepo.insertAuditLog({
-      actorUserId: null,
-      actorMatricule: 'SYSTEM',
-      action: 'bootstrap_initialized',
-      targetType: 'users',
-      targetId: 'initial_accounts',
-      details: `Initialisation de ${initializedCount} compte(s).`,
-      createdAtUtc: new Date().toISOString(),
+      const role = await this.db.prepare("SELECT id FROM roles WHERE code = 'admin'").get();
+      if (!role) {
+        throw new Error("Le rôle administrateur est absent. Vérifiez les migrations et les données initiales.");
+      }
+      const result = await this.db
+        .prepare(`
+          INSERT INTO users
+          (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc)
+          VALUES (?, ?, ?, ?, ?, NULL, 'Europe/Paris', ?, 1, ?)
+        `)
+        .run([
+          input.matricule,
+          input.firstName,
+          input.lastName,
+          input.email,
+          Number(role.id),
+          passwordHash,
+          now,
+        ]);
+      const userId = result.lastInsertRowid;
+      await this.balanceRepo.setBalanceForUser(userId, 0, now);
+      await this.adminRepo.setConfigValue('bootstrap_status', 'complete', now);
+      await this.adminRepo.insertAuditLog({
+        actorUserId: userId,
+        actorMatricule: input.matricule,
+        action: 'bootstrap_initialized',
+        targetType: 'user',
+        targetId: String(userId),
+        details: 'Création du premier compte administrateur.',
+        createdAtUtc: now,
+      });
     });
 
-    return { initializedCount };
+    return { initializedCount: 1, matricule: input.matricule };
   }
 
   async login(matricule: string, password: string): Promise<AuthSessionResponse> {

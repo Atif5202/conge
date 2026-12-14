@@ -34,7 +34,7 @@ export function createAuthRouter(
   router.post('/bootstrap', authRateLimiter, async (req, res, next) => {
     try {
       const parsed = bootstrapSchema.parse(req.body);
-      const result = await authService.bootstrapAccounts(parsed.password);
+      const result = await authService.bootstrapAdministrator(parsed);
       res.status(200).json(result);
     } catch (error) {
       next(error);

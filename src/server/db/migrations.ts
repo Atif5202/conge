@@ -12,25 +12,25 @@ const MIGRATIONS: Migration[] = [
     name: 'initial_leave_management_schema',
     sql: `
       CREATE TABLE IF NOT EXISTS roles (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         code VARCHAR(64) NOT NULL UNIQUE,
         label VARCHAR(128) NOT NULL
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS teams (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(128) NOT NULL UNIQUE,
-        manager_user_id INT NULL
-      );
+        manager_user_id INT UNSIGNED NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         matricule VARCHAR(64) NOT NULL UNIQUE,
         first_name VARCHAR(128) NOT NULL,
         last_name VARCHAR(128) NOT NULL,
         email VARCHAR(255) NOT NULL UNIQUE,
-        role_id INT NOT NULL,
-        team_id INT NULL,
+        role_id INT UNSIGNED NOT NULL,
+        team_id INT UNSIGNED NULL,
         time_zone VARCHAR(64) NOT NULL DEFAULT 'Europe/Paris',
         password_hash TEXT NULL,
         failed_attempts INT NOT NULL DEFAULT 0,
@@ -39,33 +39,33 @@ const MIGRATIONS: Migration[] = [
         created_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (role_id) REFERENCES roles(id),
         FOREIGN KEY (team_id) REFERENCES teams(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS leave_types (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         code VARCHAR(64) NOT NULL UNIQUE,
         label VARCHAR(128) NOT NULL,
         is_active TINYINT(1) NOT NULL DEFAULT 1
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS holidays (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         holiday_date DATE NOT NULL UNIQUE,
         label VARCHAR(255) NOT NULL
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS leave_balances (
-        id INTEGER PRIMARY KEY,
-        user_id INT NOT NULL UNIQUE,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL UNIQUE,
         available_days DECIMAL(10,2) NOT NULL DEFAULT 0,
         updated_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS leave_requests (
-        id INTEGER PRIMARY KEY,
-        user_id INT NOT NULL,
-        leave_type_id INT NOT NULL,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        leave_type_id INT UNSIGNED NOT NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
         half_day VARCHAR(16) NOT NULL DEFAULT 'none',
@@ -73,44 +73,44 @@ const MIGRATIONS: Migration[] = [
         reason TEXT NOT NULL,
         status VARCHAR(32) NOT NULL DEFAULT 'pending',
         decision_comment TEXT NULL,
-        decided_by_user_id INT NULL,
+        decided_by_user_id INT UNSIGNED NULL,
         decided_at_utc VARCHAR(64) NULL,
         created_at_utc VARCHAR(64) NOT NULL,
         updated_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id),
         FOREIGN KEY (leave_type_id) REFERENCES leave_types(id),
         FOREIGN KEY (decided_by_user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE INDEX idx_leave_requests_user_status ON leave_requests(user_id, status);
       CREATE INDEX idx_leave_requests_dates ON leave_requests(start_date, end_date);
       CREATE INDEX idx_leave_requests_status ON leave_requests(status);
 
       CREATE TABLE IF NOT EXISTS balance_transactions (
-        id INTEGER PRIMARY KEY,
-        user_id INT NOT NULL,
-        leave_request_id INT NULL,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        leave_request_id INT UNSIGNED NULL,
         transaction_type VARCHAR(64) NOT NULL,
         days_delta DECIMAL(10,2) NOT NULL,
         balance_after DECIMAL(10,2) NOT NULL,
         period_key VARCHAR(16) NULL,
         description TEXT NOT NULL,
-        created_by_user_id INT NULL,
+        created_by_user_id INT UNSIGNED NULL,
         created_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id),
         FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id),
         FOREIGN KEY (created_by_user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE INDEX idx_balance_tx_user_date ON balance_transactions(user_id, created_at_utc);
       CREATE UNIQUE INDEX idx_balance_tx_unique_monthly
         ON balance_transactions(user_id, period_key);
 
       CREATE TABLE IF NOT EXISTS notifications (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         recipient_email VARCHAR(255) NOT NULL,
         recipient_matricule VARCHAR(64) NOT NULL,
-        leave_request_id INT NOT NULL,
+        leave_request_id INT UNSIGNED NOT NULL,
         event_type VARCHAR(64) NOT NULL,
         subject TEXT NOT NULL,
         body_text TEXT NOT NULL,
@@ -120,13 +120,13 @@ const MIGRATIONS: Migration[] = [
         created_at_utc VARCHAR(64) NOT NULL,
         processed_at_utc VARCHAR(64) NULL,
         FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE INDEX idx_notifications_status ON notifications(status);
 
       CREATE TABLE IF NOT EXISTS audit_logs (
-        id INTEGER PRIMARY KEY,
-        actor_user_id INT NULL,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        actor_user_id INT UNSIGNED NULL,
         actor_matricule VARCHAR(64) NULL,
         action VARCHAR(128) NOT NULL,
         target_type VARCHAR(64) NOT NULL,
@@ -134,7 +134,7 @@ const MIGRATIONS: Migration[] = [
         details TEXT NOT NULL,
         created_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (actor_user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE INDEX idx_audit_logs_created ON audit_logs(created_at_utc);
 
@@ -142,26 +142,26 @@ const MIGRATIONS: Migration[] = [
         \`key\` VARCHAR(128) PRIMARY KEY,
         value TEXT NOT NULL,
         updated_at_utc VARCHAR(64) NOT NULL
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS password_resets (
-        id INTEGER PRIMARY KEY,
-        user_id INT NOT NULL,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
         token_hash TEXT NOT NULL,
         expires_at_utc VARCHAR(64) NOT NULL,
         used_at_utc VARCHAR(64) NULL,
         created_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
       CREATE TABLE IF NOT EXISTS sessions (
-        id INTEGER PRIMARY KEY,
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         token_hash VARCHAR(512) NOT NULL UNIQUE,
-        user_id INT NOT NULL,
+        user_id INT UNSIGNED NOT NULL,
         expires_at_utc VARCHAR(64) NOT NULL,
         created_at_utc VARCHAR(64) NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id)
-      );
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
     `,
   },
@@ -184,7 +184,7 @@ export async function runMigrations(db: Database): Promise<{ initialized: boolea
       version INT PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
       applied_at_utc VARCHAR(64) NOT NULL
-    );
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
   const appliedRows = (await db
@@ -204,29 +204,21 @@ export async function runMigrations(db: Database): Promise<{ initialized: boolea
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
-    await db.exec('BEGIN');
-    try {
-      for (const stmt of statements) {
-        try {
-          await db.exec(stmt);
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error);
-          // Ignore "Duplicate key name" errors — indexes may already exist (e.g. implicit FK indexes)
-          if (!msg.includes('Duplicate key name')) {
-            throw error;
-          }
+    for (const stmt of statements) {
+      try {
+        await db.exec(stmt);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (!msg.includes('Duplicate key name')) {
+          throw error;
         }
       }
-      await db
-        .prepare(
-          'INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?)',
-        )
-        .run([migration.version, migration.name, new Date().toISOString()]);
-      await db.exec('COMMIT');
-    } catch (error) {
-      await db.exec('ROLLBACK');
-      throw error;
     }
+    await db
+      .prepare(
+        'INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?)',
+      )
+      .run([migration.version, migration.name, new Date().toISOString()]);
   }
 
   // Vérifie si la base de données a déjà été initialisée (marquage dans app_config)
@@ -240,7 +232,7 @@ export async function runMigrations(db: Database): Promise<{ initialized: boolea
   // Marque la base de données comme initialisée pour éviter les vérifications répétées
   const now = new Date().toISOString();
   await db
-    .prepare("INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value = excluded.value, updated_at_utc = excluded.updated_at_utc")
+    .prepare("INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at_utc = VALUES(updated_at_utc)")
     .run(['database_initialized', '1', now]);
 
   return { initialized: !alreadyInitialized && migrationsToRun.length > 0 };

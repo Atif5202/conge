@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApiApp } from '../src/server/app';
 import { loadEnvConfig } from '../src/server/config/env';
-import { openDatabase } from '../src/server/db/connection';
 import { runMigrations } from '../src/server/db/migrations';
 import { seedDatabase } from '../src/server/db/seed';
+import { openTestDatabase, prepareDemoAccountsForTest } from './test-database';
 import type { EmailPayload } from '../src/server/services/notification-service';
 import type {
   AuthSessionResponse,
@@ -17,13 +17,13 @@ import type {
 } from '../src/shared/types';
 
 async function startBackendTestServer(overrides: Record<string, string> = {}) {
-  const db = openDatabase(':memory:');
+  const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2);
+  await seedDatabase(db, 2, true);
+  await prepareDemoAccountsForTest(db, 'InitialPass123!');
   const config = loadEnvConfig({
     NODE_ENV: 'test',
     PORT: '0',
-    DB_PATH: ':memory:',
     SESSION_SECRET: 'backend-complete-secret-at-least-32-chars',
     DEFAULT_MONTHLY_ACCRUAL: '2',
     ...overrides,
@@ -41,7 +41,6 @@ async function startBackendTestServer(overrides: Record<string, string> = {}) {
     },
   });
 
-  await authService.bootstrapAccounts('InitialPass123!');
 
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));

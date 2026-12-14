@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import type { MysqlConnectionConfig } from '../db/connection';
 import { logWarn } from '../shared/logger';
 
 dotenv.config();
@@ -10,11 +11,15 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   APP_URL: z.string().optional().default(''),
   CORS_ORIGINS: z.string().optional().default(''),
-  // SQLite configuration
-  DB_PATH: z.string().trim().default('./data/leave-management.db'),
+  MYSQL_HOST: z.string().trim().min(1).default('127.0.0.1'),
+  MYSQL_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
+  MYSQL_USER: z.string().trim().min(1).default('root'),
+  MYSQL_PASSWORD: z.string().default(''),
+  MYSQL_DATABASE: z.string().trim().min(1).regex(/^[A-Za-z0-9_]+$/).default('conge'),
+  MYSQL_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
   DB_BACKUP_DIR: z.string().trim().min(1).default('./data/backups'),
   SESSION_SECRET: z.string().optional().default(''),
-  ADMIN_INITIAL_PASSWORD: z.string().optional().default(''),
+  ADMIN_SETUP_TOKEN: z.string().optional().default(''),
   DEFAULT_MONTHLY_ACCRUAL: z.coerce.number().min(0.5).max(10).default(2),
   LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
   LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
@@ -33,10 +38,10 @@ export interface AppEnvConfig {
   port: number;
   appUrl: string;
   corsOrigins: string[];
-  dbPath: string;
+  database: MysqlConnectionConfig;
   dbBackupDir: string;
   sessionSecret: string;
-  adminInitialPassword: string;
+  adminSetupToken: string;
   defaultMonthlyAccrual: number;
   lockoutMaxAttempts: number;
   lockoutMinutes: number;
@@ -94,10 +99,17 @@ export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvCo
     port: parsed.PORT,
     appUrl: parsed.APP_URL.trim(),
     corsOrigins: Array.from(origins),
-    dbPath: parsed.DB_PATH.trim(),
+    database: {
+      host: parsed.MYSQL_HOST,
+      port: parsed.MYSQL_PORT,
+      user: parsed.MYSQL_USER,
+      password: parsed.MYSQL_PASSWORD,
+      database: parsed.MYSQL_DATABASE,
+      connectionLimit: parsed.MYSQL_CONNECTION_LIMIT,
+    },
     dbBackupDir: parsed.DB_BACKUP_DIR,
     sessionSecret,
-    adminInitialPassword: parsed.ADMIN_INITIAL_PASSWORD.trim(),
+    adminSetupToken: parsed.ADMIN_SETUP_TOKEN,
     defaultMonthlyAccrual: parsed.DEFAULT_MONTHLY_ACCRUAL,
     lockoutMaxAttempts: parsed.LOCKOUT_MAX_ATTEMPTS,
     lockoutMinutes: parsed.LOCKOUT_MINUTES,

@@ -13,20 +13,18 @@ import { logError, logInfo } from './src/server/shared/logger';
 async function startServer() {
   const config = loadEnvConfig();
 
-  const dbPath = config.dbPath ?? './data/leave-management.db';
-
-  const db = openDatabase(dbPath);
+  const db = openDatabase(config.database);
 
   const migrationResult = await runMigrations(db);
   if (migrationResult.initialized) {
     logInfo('database_initialized', {
       message: 'Base de données initialisée pour la première fois.',
-      dbPath: config.dbPath,
+      database: config.database.database,
     });
   } else {
     logInfo('database_already_initialized', {
       message: 'Base de données déjà initialisée, aucune action nécessaire.',
-      dbPath: config.dbPath,
+      database: config.database.database,
     });
   }
 
@@ -94,7 +92,7 @@ async function startServer() {
     logInfo('server_started', {
       port: config.port,
       nodeEnv: config.nodeEnv,
-      dbPath: config.dbPath,
+      database: config.database.database,
     });
   });
 

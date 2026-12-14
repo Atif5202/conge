@@ -1,131 +1,140 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import mysql, {
+  type Pool,
+  type PoolConnection,
+  type ResultSetHeader,
+  type RowDataPacket,
+} from 'mysql2/promise';
 
-/** Forme simplifiée d'un statement node:sqlite (méthodes synchrones). */
-type SqliteStmt = {
-  get(params?: unknown[]): Record<string, unknown> | undefined;
-  run(params?: unknown[]): { changes: number; lastInsertRowid: number };
-  all(params?: unknown[]): Array<Record<string, unknown>>;
-};
-
-declare module 'node:sqlite' {
-  export class Database {
-    constructor(filename: string, options?: { readonly?: boolean });
-    prepare(sql: string): SqliteStmt;
-    exec(sql: string): void;
-    close(): void;
-  }
+export interface MysqlConnectionConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  connectionLimit: number;
 }
 
-import { Database as SqliteDatabaseCtor } from 'node:sqlite';
-
-/** Forme simplifiée d'une base node:sqlite (instance). */
-type SqliteDbInstance = InstanceType<typeof SqliteDatabaseCtor>;
+type SqlParameter = string | number | boolean | Date | Buffer | null;
 
 export interface Database {
   prepare(sql: string): Statement;
   exec(sql: string): Promise<void>;
   end(): Promise<void>;
   close(): Promise<void>;
+  transaction<T>(fn: () => Promise<T>): Promise<T>;
 }
 
 export interface Statement {
-  get(params?: unknown[]): Promise<Record<string, unknown> | undefined>;
-  run(params?: unknown[]): Promise<{ changes: number; lastInsertRowid: number }>;
-  all(params?: unknown[]): Promise<Array<Record<string, unknown>>>;
+  get(params?: SqlParameter[]): Promise<Record<string, unknown> | undefined>;
+  run(params?: SqlParameter[]): Promise<{ changes: number; lastInsertRowid: number }>;
+  all(params?: SqlParameter[]): Promise<Array<Record<string, unknown>>>;
 }
 
-class SqliteStatement implements Statement {
-  // node:sqlite accepts spread positional parameters; typed as any to avoid
-  // friction with the wrapper's single-argument signature.
-  private readonly stmt: any;
+class MysqlStatement implements Statement {
+  constructor(
+    private readonly db: MysqlDb,
+    private readonly sql: string,
+  ) {}
 
-  constructor(stmt: any) {
-    this.stmt = stmt;
+  async get(params?: SqlParameter[]): Promise<Record<string, unknown> | undefined> {
+    const rows = await this.db.queryRows(this.sql, params);
+    return rows[0];
   }
 
-  async get(params?: unknown[]): Promise<Record<string, unknown> | undefined> {
-    return Promise.resolve(this.stmt.get(...(params ?? [])));
+  async run(params?: SqlParameter[]): Promise<{ changes: number; lastInsertRowid: number }> {
+    const result = await this.db.execute(this.sql, params);
+    const header = result as ResultSetHeader;
+    return { changes: header.affectedRows, lastInsertRowid: header.insertId };
   }
 
-  async run(params?: unknown[]): Promise<{ changes: number; lastInsertRowid: number }> {
-    return Promise.resolve(this.stmt.run(...(params ?? [])));
-  }
-
-  async all(params?: unknown[]): Promise<Array<Record<string, unknown>>> {
-    return Promise.resolve(this.stmt.all(...(params ?? [])));
+  async all(params?: SqlParameter[]): Promise<Array<Record<string, unknown>>> {
+    return this.db.queryRows(this.sql, params);
   }
 }
 
-export class SqliteDb implements Database {
-  private readonly db: SqliteDbInstance;
+export class MysqlDb implements Database {
+  private readonly transactionConnection = new AsyncLocalStorage<PoolConnection>();
+  private closed = false;
 
-  constructor(db: SqliteDbInstance) {
-    this.db = db;
-  }
+  constructor(private readonly pool: Pool) {}
 
   prepare(sql: string): Statement {
-    return new SqliteStatement(this.db.prepare(sql));
+    return new MysqlStatement(this, sql);
+  }
+
+  async execute(sql: string, params?: SqlParameter[]): Promise<unknown> {
+    const connection = this.transactionConnection.getStore();
+    const [result] = connection
+      ? await connection.execute(sql, params)
+      : await this.pool.execute(sql, params);
+    return result;
+  }
+
+  async queryRows(sql: string, params?: SqlParameter[]): Promise<Array<Record<string, unknown>>> {
+    const connection = this.transactionConnection.getStore();
+    const [rows] = connection
+      ? await connection.query(sql, params)
+      : await this.pool.query(sql, params);
+    return rows as RowDataPacket[] as Array<Record<string, unknown>>;
   }
 
   async exec(sql: string): Promise<void> {
-    return Promise.resolve(this.db.exec(sql));
+    const connection = this.transactionConnection.getStore();
+    if (connection) {
+      await connection.query(sql);
+      return;
+    }
+    await this.pool.query(sql);
+  }
+
+  async transaction<T>(fn: () => Promise<T>): Promise<T> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const result = await this.transactionConnection.run(connection, fn);
+      await connection.commit();
+      return result;
+    } catch (error) {
+      try {
+        await connection.rollback();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
   async end(): Promise<void> {
-    return Promise.resolve(this.db.close());
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    await this.pool.end();
   }
 
   async close(): Promise<void> {
-    return Promise.resolve(this.db.close());
+    await this.end();
   }
 }
 
-export function openDatabase(dbPath: string): SqliteDb {
-  // Crée le répertoire parent si nécessaire (sauf pour :memory:)
-  if (dbPath !== ':memory:') {
-    const dir = path.dirname(dbPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-  }
-
-  const db = new SqliteDatabaseCtor(dbPath);
-  // WAL pour la concurrence lecture/écriture, clés étrangères pour l'intégrité référentielle
-  db.exec('PRAGMA journal_mode = WAL');
-  db.exec('PRAGMA foreign_keys = ON');
-  return new SqliteDb(db);
+export function openDatabase(config: MysqlConnectionConfig): MysqlDb {
+  const pool = mysql.createPool({
+    ...config,
+    decimalNumbers: true,
+    dateStrings: true,
+    enableKeepAlive: true,
+    waitForConnections: true,
+  });
+  return new MysqlDb(pool);
 }
 
 export async function runInTransaction<T>(db: Database, fn: () => Promise<T>): Promise<T> {
-  await db.exec('BEGIN');
-  try {
-    const result = await fn();
-    await db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    try {
-      await db.exec('ROLLBACK');
-    } catch {
-      // Ignore rollback errors if transaction already aborted
-    }
-    throw error;
-  }
+  return db.transaction(fn);
 }
 
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
-/**
- * Fait un point de contrôle (checkpoint) du WAL et ferme la base proprement.
- * Utilisé par les tests et les opérations de sauvegarde.
- */
-export async function checkpointAndCloseDatabase(db: Database, _dbPath?: string): Promise<void> {
-  try {
-    await db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-  } catch {
-    // Ignore si le WAL n'est pas actif ou déjà checkpointé
-  }
-  await db.close();
 }

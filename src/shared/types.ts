@@ -162,9 +162,15 @@ export interface AuthSessionResponse {
 
 export interface BootstrapStatusResponse {
   needsBootstrap: boolean;
-  demoMatricules: Array<{
-    matricule: string;
-    role: RoleCode;
-    label: string;
-  }>;
+  setupAvailable: boolean;
+  setupTokenRequired: boolean;
+}
+
+export interface BootstrapAdminInput {
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  setupToken?: string;
 }

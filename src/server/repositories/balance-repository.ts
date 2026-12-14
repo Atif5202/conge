@@ -44,9 +44,9 @@ export class BalanceRepository {
       .prepare(`
         INSERT INTO leave_balances (user_id, available_days, updated_at_utc)
         VALUES (?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
-          available_days = excluded.available_days,
-          updated_at_utc = excluded.updated_at_utc
+        ON DUPLICATE KEY UPDATE
+          available_days = VALUES(available_days),
+          updated_at_utc = VALUES(updated_at_utc)
       `)
       .run([userId, availableDays, updatedAtUtc]);
   }
@@ -140,9 +140,9 @@ export class BalanceRepository {
     const upsertBalanceStmt = this.db.prepare(`
       INSERT INTO leave_balances (user_id, available_days, updated_at_utc)
       VALUES (?, ?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        available_days = excluded.available_days,
-        updated_at_utc = excluded.updated_at_utc
+      ON DUPLICATE KEY UPDATE
+        available_days = VALUES(available_days),
+        updated_at_utc = VALUES(updated_at_utc)
     `);
     const insertTxStmt = this.db.prepare(`
       INSERT INTO balance_transactions
@@ -174,7 +174,7 @@ export class BalanceRepository {
     }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
-      conditions.push("u.matricule LIKE ? ESCAPE '\\'");
+      conditions.push("u.matricule LIKE ? ESCAPE '\\\\'");
       params.push(`%${escapeLikePattern(filter.matricule.trim().toUpperCase())}%`);
     }
 
@@ -236,7 +236,7 @@ export class BalanceRepository {
     }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
-      conditions.push("u.matricule LIKE ? ESCAPE '\\'");
+      conditions.push("u.matricule LIKE ? ESCAPE '\\\\'");
       params.push(`%${escapeLikePattern(filter.matricule.trim().toUpperCase())}%`);
     }
 

@@ -27,7 +27,7 @@ export class AdminRepository {
 
   async setConfigValue(key: string, value: string, updatedAtUtc: string): Promise<void> {
     await this.db
-      .prepare("INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value = excluded.value, updated_at_utc = excluded.updated_at_utc")
+      .prepare("INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at_utc = VALUES(updated_at_utc)")
       .run([key, value, updatedAtUtc]);
   }
 
@@ -154,7 +154,7 @@ export class AdminRepository {
     const params: Array<string | number> = [];
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
-      conditions.push("u.matricule LIKE ? ESCAPE '\\'");
+      conditions.push("u.matricule LIKE ? ESCAPE '\\\\'");
       params.push(`%${escapeLikePattern(filter.matricule.trim().toUpperCase())}%`);
     }
 

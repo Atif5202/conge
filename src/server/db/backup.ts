@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { openDatabase } from './connection';
+import { openDatabase, runInTransaction, type Database } from './connection';
 import { loadEnvConfig } from '../config/env';
 import { logError, logInfo } from '../shared/logger';
 
@@ -10,8 +10,79 @@ export interface BackupResult {
   sizeBytes: number;
 }
 
-export async function createSqliteBackup(
-  dbPath: string,
+function quoteIdentifier(identifier: string): string {
+  return `\`${identifier.replace(/`/g, '``')}\``;
+}
+
+function toSqlValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'NULL';
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new Error('Cannot create a MySQL backup containing a non-finite number.');
+    }
+    return String(value);
+  }
+  if (typeof value === 'bigint') {
+    return String(value);
+  }
+  if (typeof value === 'boolean') {
+    return value ? '1' : '0';
+  }
+  if (Buffer.isBuffer(value)) {
+    return `X'${value.toString('hex')}'`;
+  }
+  const text = value instanceof Date ? value.toISOString() : String(value);
+  return `CONVERT(X'${Buffer.from(text, 'utf8').toString('hex')}' USING utf8mb4)`;
+}
+
+async function createSqlDump(db: Database): Promise<string> {
+  return runInTransaction(db, async () => {
+    const tableRows = await db.prepare('SHOW FULL TABLES WHERE Table_type = ?').all(['BASE TABLE']);
+    const tables = tableRows
+      .map((row) => String(Object.values(row)[0]))
+      .sort();
+    const definitions: Array<{ name: string; sql: string }> = [];
+    const data: Array<{ name: string; columns: string[]; rows: Array<Record<string, unknown>> }> = [];
+
+    for (const table of tables) {
+      const quotedTable = quoteIdentifier(table);
+      const createRow = await db.prepare(`SHOW CREATE TABLE ${quotedTable}`).get();
+      const createSql = createRow ? Object.values(createRow)[1] : undefined;
+      if (typeof createSql !== 'string') {
+        throw new Error(`Could not read the MySQL definition for table "${table}".`);
+      }
+
+      const rows = await db.prepare(`SELECT * FROM ${quotedTable}`).all();
+      definitions.push({ name: table, sql: createSql });
+      data.push({ name: table, columns: rows.length > 0 ? Object.keys(rows[0]) : [], rows });
+    }
+
+    const statements = ['SET FOREIGN_KEY_CHECKS=0;'];
+    for (const table of tables) {
+      statements.push(`DROP TABLE IF EXISTS ${quoteIdentifier(table)};`);
+    }
+    for (const definition of definitions) {
+      statements.push(`${definition.sql};`);
+    }
+    for (const table of data) {
+      if (table.columns.length === 0) {
+        continue;
+      }
+      const columns = table.columns.map(quoteIdentifier).join(', ');
+      for (const row of table.rows) {
+        const values = table.columns.map((column) => toSqlValue(row[column])).join(', ');
+        statements.push(`INSERT INTO ${quoteIdentifier(table.name)} (${columns}) VALUES (${values});`);
+      }
+    }
+    statements.push('SET FOREIGN_KEY_CHECKS=1;');
+    return `${statements.join('\n')}\n`;
+  });
+}
+
+export async function createMysqlBackup(
+  db: Database,
   backupDir: string,
   keepLatest = 10,
 ): Promise<BackupResult> {
@@ -30,22 +101,11 @@ export async function createSqliteBackup(
     '-',
     String(now.getUTCMilliseconds()).padStart(3, '0'),
   ].join('');
-
   const backupFilePath = path.join(resolvedBackupDir, `leave-management-${stamp}.sql`);
 
-  // VACUUM INTO produit une copie cohérente et compacte de la base (atomic snapshot).
-  const db = openDatabase(dbPath);
-  try {
-    await db.exec(`VACUUM INTO '${backupFilePath.replace(/'/g, "''")}'`);
-  } finally {
-    await db.close();
-  }
+  const dump = await createSqlDump(db);
+  fs.writeFileSync(backupFilePath, dump, { encoding: 'utf8', flag: 'wx' });
 
-  if (!fs.existsSync(backupFilePath) || fs.statSync(backupFilePath).size === 0) {
-    throw new Error('SQLite backup produced an empty file.');
-  }
-
-  // Prune old backups beyond retention window
   if (keepLatest > 0) {
     const entries = fs
       .readdirSync(resolvedBackupDir)
@@ -67,19 +127,19 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   const config = loadEnvConfig();
-  createSqliteBackup(config.dbPath, config.dbBackupDir)
+  const db = openDatabase(config.database);
+  createMysqlBackup(db, config.dbBackupDir)
     .then((result) => {
-      logInfo('sqlite_backup_created', {
+      logInfo('mysql_backup_created', {
         backupFilePath: result.backupFilePath,
         sizeBytes: result.sizeBytes,
       });
     })
     .catch((error) => {
-      logError('sqlite_backup_failed', {
+      logError('mysql_backup_failed', {
         message: error instanceof Error ? error.message : String(error),
       });
-      process.exit(1);
-    });
+      process.exitCode = 1;
+    })
+    .finally(() => db.close());
 }
-
-export { createSqliteBackup as createMysqlBackup };

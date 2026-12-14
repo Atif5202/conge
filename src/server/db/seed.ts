@@ -2,26 +2,193 @@ import type { Database } from './connection';
 import { getCurrentYearMonthUtc } from '../../shared/working-days';
 import { runInTransaction } from './connection';
 
-export async function seedDatabase(db: Database, defaultMonthlyAccrual = 2): Promise<void> {
+const SEEDED_ROLES = [
+  ['agent', 'Agent'],
+  ['manager', 'Manager'],
+  ['hr', 'Ressources Humaines'],
+  ['admin', 'Administrateur'],
+] as const;
+
+const SEEDED_LEAVE_TYPES = [
+  ['CP', 'Congés payés'],
+  ['RTT', 'RTT'],
+  ['FAMILLE', 'Événement familial'],
+  ['SANS_SOLDE', 'Congé exceptionnel'],
+] as const;
+
+const SEEDED_HOLIDAYS: Array<[string, string]> = [
+  ['2026-01-01', "Jour de l'an"],
+  ['2026-04-06', 'Lundi de Pâques'],
+  ['2026-05-01', 'Fête du Travail'],
+  ['2026-05-08', 'Victoire 1945'],
+  ['2026-05-14', 'Ascension'],
+  ['2026-05-25', 'Lundi de Pentecôte'],
+  ['2026-07-14', 'Fête nationale'],
+  ['2026-08-15', 'Assomption'],
+  ['2026-11-01', 'Toussaint'],
+  ['2026-11-11', 'Armistice 1918'],
+  ['2026-12-25', 'Noël'],
+  ['2027-01-01', "Jour de l'an"],
+  ['2027-03-29', 'Lundi de Pâques'],
+  ['2027-05-01', 'Fête du Travail'],
+  ['2027-05-06', 'Ascension'],
+  ['2027-05-08', 'Victoire 1945'],
+  ['2027-05-17', 'Lundi de Pentecôte'],
+  ['2027-07-14', 'Fête nationale'],
+  ['2027-08-15', 'Assomption'],
+  ['2027-11-01', 'Toussaint'],
+  ['2027-11-11', 'Armistice 1918'],
+  ['2027-12-25', 'Noël'],
+];
+
+const LEGACY_DEMO_USERS = [
+  ['MAT-0001', 'marc.lefevre@organisation.local'],
+  ['MAT-0101', 'sophie.martin@organisation.local'],
+  ['MAT-0102', 'camille.laurent@organisation.local'],
+  ['MAT-0103', 'thomas.bernard@organisation.local'],
+  ['MAT-0201', 'lucas.petit@organisation.local'],
+  ['MAT-0202', 'nadia.moreau@organisation.local'],
+  ['MAT-0301', 'claire.dubois@organisation.local'],
+] as const;
+
+async function removeUnclaimedLegacyDemoData(db: Database): Promise<void> {
+  const users = await db
+    .prepare('SELECT id, matricule, email, password_hash AS passwordHash FROM users')
+    .all();
+  const expectedIdentities = new Set(LEGACY_DEMO_USERS.map(([matricule, email]) => `${matricule}:${email}`));
+  const isExactUnclaimedDemoSet =
+    users.length === expectedIdentities.size &&
+    users.every(
+      (user) =>
+        user.passwordHash === null &&
+        expectedIdentities.has(`${String(user.matricule)}:${String(user.email)}`),
+    );
+  if (!isExactUnclaimedDemoSet) {
+    return;
+  }
+
+  const safetyChecks = await db
+    .prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM sessions) AS sessions,
+        (SELECT COUNT(*) FROM password_resets) AS passwordResets,
+        (SELECT COUNT(*) FROM notifications) AS notifications,
+        (SELECT COUNT(*) FROM leave_requests) AS leaveRequests,
+        (SELECT COUNT(*) FROM balance_transactions) AS balanceTransactions,
+        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'initial_seed') AS initialTransactions,
+        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'request_consumption') AS requestTransactions,
+        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'monthly_credit') AS monthlyTransactions,
+        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type NOT IN ('initial_seed', 'request_consumption', 'monthly_credit')) AS otherTransactions,
+        (SELECT COUNT(*) FROM leave_balances) AS leaveBalances,
+        (SELECT COUNT(*) FROM teams) AS teams
+    `)
+    .get();
+  if (
+    Number(safetyChecks?.sessions) !== 0 ||
+    Number(safetyChecks?.passwordResets) !== 0 ||
+    Number(safetyChecks?.notifications) !== 0 ||
+    Number(safetyChecks?.leaveRequests) !== 3 ||
+    Number(safetyChecks?.initialTransactions) !== 7 ||
+    Number(safetyChecks?.requestTransactions) !== 1 ||
+    Number(safetyChecks?.monthlyTransactions) > 7 ||
+    Number(safetyChecks?.otherTransactions) !== 0 ||
+    Number(safetyChecks?.balanceTransactions) !==
+      8 + Number(safetyChecks?.monthlyTransactions) ||
+    Number(safetyChecks?.leaveBalances) !== 7 ||
+    Number(safetyChecks?.teams) !== 2
+  ) {
+    return;
+  }
+
+  const demoTeamCount = await db
+    .prepare('SELECT COUNT(*) AS count FROM teams WHERE name IN (?, ?)')
+    .get(['Support Client', 'Produit & Ingénierie']);
+  if (Number(demoTeamCount?.count) !== 2) {
+    return;
+  }
+
+  await runInTransaction(db, async () => {
+    await db.prepare('DELETE FROM notifications').run();
+    await db.prepare('DELETE FROM balance_transactions').run();
+    await db.prepare('DELETE FROM leave_requests').run();
+    await db.prepare('DELETE FROM leave_balances').run();
+    await db.prepare('UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id IS NOT NULL').run();
+    await db.prepare('DELETE FROM users').run();
+    await db.prepare('DELETE FROM teams').run();
+    await db
+      .prepare("UPDATE app_config SET value = 'pending', updated_at_utc = ? WHERE `key` = 'bootstrap_status'")
+      .run([new Date().toISOString()]);
+  });
+}
+
+export async function seedDatabase(
+  db: Database,
+  defaultMonthlyAccrual = 2,
+  includeDemoData = false,
+): Promise<void> {
+  await removeUnclaimedLegacyDemoData(db);
   const existingUserCountRow = await db
     .prepare('SELECT COUNT(*) as count FROM users')
     .get();
   const existingUserCount = Number((existingUserCountRow as { count: number })?.count ?? 0);
-
-  if (existingUserCount > 0) {
-    return;
-  }
-
   const now = new Date().toISOString();
   const currentPeriod = getCurrentYearMonthUtc();
 
   await runInTransaction(db, async () => {
-    const insertRole = db.prepare('INSERT INTO roles (code, label) VALUES (?, ?)');
-    await insertRole.run(['agent', 'Agent']);
-    await insertRole.run(['manager', 'Manager']);
-    await insertRole.run(['hr', 'Ressources Humaines']);
-    await insertRole.run(['admin', 'Administrateur']);
+    for (const [code, label] of SEEDED_ROLES) {
+      const role = await db.prepare('SELECT id FROM roles WHERE code = ?').get([code]);
+      if (!role) {
+        await db.prepare('INSERT INTO roles (code, label) VALUES (?, ?)').run([code, label]);
+      }
+    }
 
+    const leaveTypeCount = await db.prepare('SELECT COUNT(*) AS count FROM leave_types').get();
+    if (Number(leaveTypeCount?.count ?? 0) === 0) {
+      const insertLeaveType = db.prepare(
+        'INSERT INTO leave_types (code, label, is_active) VALUES (?, ?, 1)',
+      );
+      for (const [code, label] of SEEDED_LEAVE_TYPES) {
+        await insertLeaveType.run([code, label]);
+      }
+    }
+
+    const holidayCount = await db.prepare('SELECT COUNT(*) AS count FROM holidays').get();
+    if (Number(holidayCount?.count ?? 0) === 0) {
+      const insertHoliday = db.prepare('INSERT INTO holidays (holiday_date, label) VALUES (?, ?)');
+      for (const [holidayDate, label] of SEEDED_HOLIDAYS) {
+        await insertHoliday.run([holidayDate, label]);
+      }
+    }
+
+    for (const [key, value] of [
+      ['monthly_accrual_days', String(defaultMonthlyAccrual)],
+      ['last_accrual_period', currentPeriod],
+    ]) {
+      const existing = await db
+        .prepare('SELECT `key` FROM app_config WHERE `key` = ?')
+        .get([key]);
+      if (!existing) {
+        await db
+          .prepare('INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?)')
+          .run([key, value, now]);
+      }
+    }
+
+    const bootstrapStatus = await db
+      .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
+      .get();
+    if (!bootstrapStatus) {
+      await db
+        .prepare('INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?)')
+        .run(['bootstrap_status', existingUserCount > 0 ? 'complete' : 'pending', now]);
+    }
+  });
+
+  if (!includeDemoData || existingUserCount > 0) {
+    return;
+  }
+
+  await runInTransaction(db, async () => {
     const getRoleId = async (code: string): Promise<number> => {
       const row = await db.prepare('SELECT id FROM roles WHERE code = ?').get([code]);
       return Number((row as { id: number })?.id);
@@ -84,47 +251,13 @@ export async function seedDatabase(db: Database, defaultMonthlyAccrual = 2): Pro
     await updateTeamManager.run([managerSupportId, supportTeamId]);
     await updateTeamManager.run([managerProductId, productTeamId]);
 
-    const insertLeaveType = db.prepare('INSERT INTO leave_types (code, label, is_active) VALUES (?, ?, 1)');
-    const cpResult = await insertLeaveType.run(['CP', 'Congés payés']);
-    const cpTypeId = cpResult.lastInsertRowid;
-    const rttResult = await insertLeaveType.run(['RTT', 'RTT']);
-    const rttTypeId = rttResult.lastInsertRowid;
-    await insertLeaveType.run(['FAMILLE', 'Événement familial']);
-    await insertLeaveType.run(['SANS_SOLDE', 'Congé exceptionnel']);
-
-    const holidays: Array<[string, string]> = [
-      ['2026-01-01', "Jour de l'an"],
-      ['2026-04-06', 'Lundi de Pâques'],
-      ['2026-05-01', 'Fête du Travail'],
-      ['2026-05-08', 'Victoire 1945'],
-      ['2026-05-14', 'Ascension'],
-      ['2026-05-25', 'Lundi de Pentecôte'],
-      ['2026-07-14', 'Fête nationale'],
-      ['2026-08-15', 'Assomption'],
-      ['2026-11-01', 'Toussaint'],
-      ['2026-11-11', 'Armistice 1918'],
-      ['2026-12-25', 'Noël'],
-      ['2027-01-01', "Jour de l'an"],
-      ['2027-03-29', 'Lundi de Pâques'],
-      ['2027-05-01', 'Fête du Travail'],
-      ['2027-05-06', 'Ascension'],
-      ['2027-05-08', 'Victoire 1945'],
-      ['2027-05-17', 'Lundi de Pentecôte'],
-      ['2027-07-14', 'Fête nationale'],
-      ['2027-08-15', 'Assomption'],
-      ['2027-11-01', 'Toussaint'],
-      ['2027-11-11', 'Armistice 1918'],
-      ['2027-12-25', 'Noël'],
-    ];
-
-    const insertHoliday = db.prepare('INSERT INTO holidays (holiday_date, label) VALUES (?, ?)');
-    for (const [holidayDate, label] of holidays) {
-      await insertHoliday.run([holidayDate, label]);
+    const cpRow = await db.prepare('SELECT id FROM leave_types WHERE code = ?').get(['CP']);
+    const rttRow = await db.prepare('SELECT id FROM leave_types WHERE code = ?').get(['RTT']);
+    if (!cpRow || !rttRow) {
+      throw new Error('Required leave types are missing from the seeded catalog.');
     }
-
-    const insertConfig = db.prepare('INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?)');
-    await insertConfig.run(['monthly_accrual_days', String(defaultMonthlyAccrual), now]);
-    await insertConfig.run(['last_accrual_period', currentPeriod, now]);
+    const cpTypeId = Number(cpRow.id);
+    const rttTypeId = Number(rttRow.id);
 
     const initialBalances: Array<[number, number]> = [
       [adminId, 24],

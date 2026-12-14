@@ -201,7 +201,7 @@ export class LeaveRequestRepository {
     }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
-      conditions.push("u.matricule LIKE ? ESCAPE '\\'");
+      conditions.push("u.matricule LIKE ? ESCAPE '\\\\'");
       params.push(`%${escapeLikePattern(filter.matricule.trim().toUpperCase())}%`);
     }
 

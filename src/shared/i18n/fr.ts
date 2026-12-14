@@ -60,9 +60,10 @@ export const frMessages = {
     resetSuccessInfo: 'Mot de passe mis à jour. Vous pouvez vous connecter.',
     bootstrapTitle: 'Initialisation de l\'espace',
     bootstrapSubtitle:
-      'Définissez le mot de passe initial pour activer le compte administrateur et les comptes de démonstration.',
-    bootstrapButton: 'Initialiser les accès',
-    bootstrapDemoListTitle: 'Matricules disponibles après initialisation',
+      'Créez le compte du premier administrateur. Les autres comptes seront ajoutés ensuite depuis l’administration.',
+    bootstrapButton: 'Créer le compte administrateur',
+    bootstrapUnavailable:
+      'La première configuration est désactivée. Définissez ADMIN_SETUP_TOKEN (32 caractères minimum) côté serveur, puis rechargez cette page.',
   },
   balances: {
     currentBalanceLabel: 'Solde disponible',

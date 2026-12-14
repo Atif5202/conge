@@ -102,28 +102,15 @@ export class AuthRepository {
 
   async needsBootstrap(): Promise<boolean> {
     const row = (await this.db
-      .prepare("SELECT COUNT(*) as count FROM users u INNER JOIN roles r ON r.id = u.role_id WHERE r.code = 'admin' AND u.password_hash IS NULL")
+      .prepare("SELECT COUNT(*) AS count FROM users")
       .get()) as { count: number };
-    return row.count > 0;
-  }
-
-  async setPasswordHashForAllUnclaimed(passwordHash: string): Promise<number> {
-    const result = await this.db
-      .prepare('UPDATE users SET password_hash = ? WHERE password_hash IS NULL')
-      .run([passwordHash]);
-    return Number(result.changes);
-  }
-
-  async listDemoAccountSummaries(): Promise<Array<{ matricule: string; role: RoleCode; label: string }>> {
-    const rows = (await this.db
-      .prepare(`
-        SELECT u.matricule, r.code AS role, u.first_name || ' ' || u.last_name AS label
-        FROM users u
-        INNER JOIN roles r ON r.id = u.role_id
-        ORDER BY u.matricule ASC
-      `)
-      .all()) as Array<{ matricule: string; role: RoleCode; label: string }>;
-    return rows;
+    if (Number(row.count) > 0) {
+      return false;
+    }
+    const status = await this.db
+      .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
+      .get();
+    return status?.value === 'pending';
   }
 
   async updateLoginFailure(userId: number, failedAttempts: number, lockedUntilUtc: string | null): Promise<void> {
