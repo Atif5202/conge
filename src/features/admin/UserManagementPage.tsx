@@ -514,11 +514,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-primary)]">
-            Êtes-vous sûr de vouloir {${
-              users?.items.find((u) => u.id === deactivateUserId)?.isActive
-                ? 'désactiver'
-                : 'réactiver'
-            } cet utilisateur ?'
+            {users?.items.find((u) => u.id === deactivateUserId)?.isActive
+              ? "Êtes-vous sûr de vouloir désactiver cet utilisateur ?"
+              : "Êtes-vous sûr de vouloir réactiver cet utilisateur ?"}
           </p>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button

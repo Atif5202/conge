@@ -19,6 +19,8 @@ import { errorHandlerMiddleware } from './shared/errors';
 import { requestLoggerMiddleware } from './shared/logger';
 import { buildOpenApiSpec } from './shared/openapi';
 import { createRateLimiter } from './shared/rate-limit';
+import { runMigrations } from './db/migrations';
+import { seedDatabase } from './db/seed';
 
 export interface AppContext {
   app: express.Express;
@@ -149,6 +151,69 @@ export function createApiApp(
 
   app.get('/api/openapi.json', (_req, res) => {
     res.json(buildOpenApiSpec());
+  });
+
+  // Page d'initialisation de la base de données (accessible dans le navigateur)
+  app.get('/setup-db', async (_req, res) => {
+    try {
+      const migrationResult = await runMigrations(dbForServices);
+      await seedDatabase(dbForServices, 2);
+
+      const html = `
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Initialisation de la base de données</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
+    h1 { color: #141517; }
+    .success { color: #22c55e; font-weight: bold; }
+    .error { color: #ef4444; font-weight: bold; }
+    .box { border: 1px solid #eef0f4; border-radius: 12px; padding: 24px; background: #fafbfc; }
+    code { background: #eef0f4; padding: 2px 6px; border-radius: 4px; font-family: monospace; }
+    a { color: #dc2626; text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Base de données initialisée</h1>
+    <p class="success">✓ Toutes les tables ont été créées avec succès.</p>
+    <p>Migration exécutée : <code>${migrationResult.initialized ? 'première initialisation' : 'déjà initialisée'}</code></p>
+    <p>Seed exécuté : rôles, types de congé, jours fériés, utilisateurs de démonstration.</p>
+    <p><a href="/">Retour à l'application</a></p>
+  </div>
+</body>
+</html>
+      `;
+      res.send(html);
+    } catch (error) {
+      const html = `
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Erreur d'initialisation</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
+    h1 { color: #ef4444; }
+    .box { border: 1px solid #fee2e2; border-radius: 12px; padding: 24px; background: #fef2f2; }
+    code { background: #fee2e2; padding: 2px 6px; border-radius: 4px; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Erreur lors de l'initialisation</h1>
+    <p class="error">${error instanceof Error ? error.message : String(error)}</p>
+    <p>Vérifiez que MySQL est démarré et accessible sur le port 3306.</p>
+  </div>
+</body>
+</html>
+      `;
+      res.status(500).send(html);
+    }
   });
 
   app.use('/api/auth', createAuthRouter(authService, requireAuth, authRateLimiter, notificationService));

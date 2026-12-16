@@ -104,14 +104,14 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
       header: messages.admin.adjustmentUserLabel,
       render: (row) => (
         <span className="font-mono-tabular font-medium">
-          {row.adjustedByMatricule ?? row.userId}
+          {row.adjustedByMatricule ?? String(row.userId)}
         </span>
       ),
     },
     {
       key: 'agentName',
       header: 'Agent',
-      render: (row) => <span>{row.agentName}</span>,
+      render: (row) => <span>{row.adjustedByMatricule ?? String(row.userId)}</span>,
     },
     {
       key: 'daysDelta',
@@ -208,7 +208,6 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
                 value={String(adjustUserId ?? '')}
                 options={[]}
                 onChange={() => {}}
-                placeholder="Sélectionner un utilisateur"
                 className="w-full"
                 disabled
               />
