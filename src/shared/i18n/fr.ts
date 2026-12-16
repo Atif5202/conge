@@ -43,8 +43,13 @@ export const frMessages = {
     hrOverview: 'Vue RH',
     admin: 'Administration',
     superAdmin: 'Superadministration',
-    profile: 'Mon compte',
-    notifications: 'Notifications',
+    adminUsers: 'Utilisateurs',
+    adminLeaveTypes: 'Types de congé',
+    adminTeams: 'Équipes',
+    adminHolidays: 'Jours fériés',
+    adminBalanceAdjust: 'Ajustement solde',
+    adminWorkflow: 'Workflow',
+    adminDashboard: 'Tableau de bord',
   },
   auth: {
     title: 'Connexion',
@@ -165,6 +170,7 @@ export const frMessages = {
     legendWorking: 'Jour ouvré',
     legendWeekendOrHoliday: 'Week-end / Férié',
     legendAbsence: 'Absence validée',
+    legendFree: 'Disponible',
   },
   hr: {
     title: 'Consultation Ressources Humaines (lecture seule)',

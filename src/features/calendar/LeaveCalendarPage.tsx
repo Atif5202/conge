@@ -126,6 +126,7 @@ export function LeaveCalendarPage() {
         holidayMap={holidayMap}
         getAbsencesForDay={getAbsencesForDay}
         onSelectDay={setSelectedDay}
+        userRole={user?.role}
       />
 
       {selectedDay ? (

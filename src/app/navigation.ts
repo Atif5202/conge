@@ -1,17 +1,8 @@
-import { Bell, Calendar, CheckSquare, FileText, History, Shield, Settings, User, Users, type LucideIcon } from 'lucide-react';
+import { Calendar, CheckSquare, Clock3, FileText, History, Shield, Settings, Users, type LucideIcon } from 'lucide-react';
 import { getMessages } from '../shared/i18n';
 import type { RoleCode } from '../shared/types';
 
-export type NavTab =
-  | 'my-space'
-  | 'calendar'
-  | 'approvals'
-  | 'hr'
-  | 'admin'
-  | 'my-requests'
-  | 'super-admin'
-  | 'profile'
-  | 'notifications';
+export type NavTab = 'my-space' | 'calendar' | 'approvals' | 'hr' | 'admin' | 'my-requests' | 'super-admin' | 'admin-users' | 'admin-leave-types' | 'admin-teams' | 'admin-holidays' | 'admin-balance-adjust' | 'admin-workflow' | 'admin-dashboard';
 
 export interface NavItemConfig {
   id: NavTab;
@@ -42,25 +33,49 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
       id: 'admin',
       label: messages.nav.admin,
       icon: Settings,
-      visible: role === 'admin',
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-users',
+      label: messages.nav.adminUsers,
+      icon: Users,
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-leave-types',
+      label: messages.nav.adminLeaveTypes,
+      icon: FileText,
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-teams',
+      label: messages.nav.adminTeams,
+      icon: Users,
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-holidays',
+      label: messages.nav.adminHolidays,
+      icon: Calendar,
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-balance-adjust',
+      label: messages.nav.adminBalanceAdjust,
+      icon: Clock3,
+      visible: role === 'admin' || role === 'superadmin',
+    },
+    {
+      id: 'admin-workflow',
+      label: messages.nav.adminWorkflow,
+      icon: CheckSquare,
+      visible: role === 'admin' || role === 'superadmin',
     },
     {
       id: 'super-admin',
       label: messages.nav.superAdmin,
       icon: Shield,
       visible: role === 'superadmin',
-    },
-    {
-      id: 'profile',
-      label: messages.nav.profile,
-      icon: User,
-      visible: true,
-    },
-    {
-      id: 'notifications',
-      label: messages.nav.notifications,
-      icon: Bell,
-      visible: true,
     },
   ];
   return items.filter((item) => item.visible);

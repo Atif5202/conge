@@ -12,6 +12,7 @@ interface CalendarMonthGridProps {
   holidayMap: Map<string, string>;
   getAbsencesForDay: (isoDate: string) => CalendarAbsenceItem[];
   onSelectDay: (isoDate: string) => void;
+  userRole?: string;
 }
 
 export function CalendarMonthGrid({
@@ -22,8 +23,11 @@ export function CalendarMonthGrid({
   holidayMap,
   getAbsencesForDay,
   onSelectDay,
+  userRole,
 }: CalendarMonthGridProps) {
   const messages = getMessages('fr');
+
+  const isAgentView = userRole === 'agent';
 
   return (
     <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5">
@@ -52,21 +56,14 @@ export function CalendarMonthGrid({
             const dayAbsences = getAbsencesForDay(isoDate);
             const isSelected = selectedDay === isoDate;
             const nonWorking = weekend || Boolean(holidayLabel);
+            const isFree = !nonWorking && dayAbsences.length === 0;
 
             return (
               <button
                 key={isoDate}
                 type="button"
                 onClick={() => onSelectDay(isoDate)}
-                className={`min-h-[78px] rounded-2xl border p-2.5 text-left flex flex-col justify-between transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'border-[#141517] bg-[var(--pastel-lavender)]'
-                    : nonWorking
-                      ? 'border-[#eef0f4] bg-[#f8f9fb] text-[var(--text-muted)]'
-                      : dayAbsences.length > 0
-                        ? 'border-[#dcecf7] bg-[var(--pastel-ice)]/60 hover:bg-[var(--pastel-ice)]'
-                        : 'border-[var(--border-hairline)] bg-white hover:bg-[#fafbfc]'
-                }`}
+                className={`min-h-[78px] rounded-2xl border p-2.5 text-left flex flex-col justify-between transition-colors cursor-pointer ${isSelected ? 'border-[#141517] bg-[var(--pastel-lavender)]' : nonWorking ? 'border-[#eef0f4] bg-[#f8f9fb] text-[var(--text-muted)]' : dayAbsences.length > 0 ? 'border-[#dcecf7] bg-[var(--pastel-ice)]/60 hover:bg-[var(--pastel-ice)]' : isAgentView ? 'border-[#22c55e]/30 bg-[#f0fdf4] hover:bg-[#f0fdf4]' : 'border-[var(--border-hairline)] bg-white hover:bg-[#fafbfc]'}`}
               >
                 <span className="text-xs font-mono-tabular font-semibold">
                   {isoDate.slice(8, 10)}
@@ -82,6 +79,11 @@ export function CalendarMonthGrid({
                       {dayAbsences.length} absent(s)
                     </p>
                   ) : null}
+                  {isAgentView && isFree && (
+                    <p className="text-[10px] leading-tight text-[var(--status-success)] truncate font-medium">
+                      {messages.calendar.legendFree}
+                    </p>
+                  )}
                 </div>
               </button>
             );

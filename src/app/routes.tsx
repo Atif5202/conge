@@ -46,14 +46,39 @@ const SuperAdminPage = lazy(() =>
     default: m.SuperAdminPage,
   })),
 );
-const ProfilePage = lazy(() =>
-  import('../features/auth/ProfilePage').then((m) => ({
-    default: m.ProfilePage,
+const AdminDashboardPage = lazy(() =>
+  import('../features/admin/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
   })),
 );
-const NotificationsPage = lazy(() =>
-  import('../features/auth/NotificationsPage').then((m) => ({
-    default: m.NotificationsPage,
+const UserManagementPage = lazy(() =>
+  import('../features/admin/UserManagementPage').then((m) => ({
+    default: m.UserManagementPage,
+  })),
+);
+const LeaveTypeManagementPage = lazy(() =>
+  import('../features/admin/LeaveTypeManagementPage').then((m) => ({
+    default: m.LeaveTypeManagementPage,
+  })),
+);
+const TeamManagementPage = lazy(() =>
+  import('../features/admin/TeamManagementPage').then((m) => ({
+    default: m.TeamManagementPage,
+  })),
+);
+const HolidayManagementPage = lazy(() =>
+  import('../features/admin/HolidayManagementPage').then((m) => ({
+    default: m.HolidayManagementPage,
+  })),
+);
+const ManualBalanceAdjustmentPage = lazy(() =>
+  import('../features/admin/ManualBalanceAdjustmentPage').then((m) => ({
+    default: m.ManualBalanceAdjustmentPage,
+  })),
+);
+const WorkflowConfigPage = lazy(() =>
+  import('../features/admin/WorkflowConfigPage').then((m) => ({
+    default: m.WorkflowConfigPage,
   })),
 );
 
@@ -180,7 +205,55 @@ function AppShellWithRoutes() {
             path="/admin"
             element={
               <RequireRole allowedRoles={['admin', 'superadmin']}>
-                <AdminConsolePage />
+                <AdminDashboardPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <UserManagementPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/leave-types"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <LeaveTypeManagementPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/teams"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <TeamManagementPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/holidays"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <HolidayManagementPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/balances/adjust"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <ManualBalanceAdjustmentPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/workflow-config"
+            element={
+              <RequireRole allowedRoles={['admin', 'superadmin']}>
+                <WorkflowConfigPage />
               </RequireRole>
             }
           />
@@ -191,14 +264,6 @@ function AppShellWithRoutes() {
                 <SuperAdminPage />
               </RequireRole>
             }
-          />
-          <Route
-            path="/profil"
-            element={<RequireAuth><ProfilePage /></RequireAuth>}
-          />
-          <Route
-            path="/notifications"
-            element={<RequireAuth><NotificationsPage /></RequireAuth>}
           />
           <Route path="/" element={<Navigate to="/espace-personnel" replace />} />
           <Route path="*" element={<Navigate to="/espace-personnel" replace />} />

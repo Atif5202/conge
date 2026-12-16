@@ -20,9 +20,14 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   approvals: '/approbations',
   hr: '/rh',
   admin: '/admin',
+  'admin-users': '/admin/users',
+  'admin-leave-types': '/admin/leave-types',
+  'admin-teams': '/admin/teams',
+  'admin-holidays': '/admin/holidays',
+  'admin-balance-adjust': '/admin/balances/adjust',
+  'admin-workflow': '/admin/workflow-config',
+  'admin-dashboard': '/admin/dashboard',
   'super-admin': '/super-admin',
-  profile: '/profil',
-  notifications: '/notifications',
 };
 
 const PATH_TO_TAB: Record<string, NavTab> = {
@@ -32,9 +37,14 @@ const PATH_TO_TAB: Record<string, NavTab> = {
   '/approbations': 'approvals',
   '/rh': 'hr',
   '/admin': 'admin',
+  '/admin/users': 'admin-users',
+  '/admin/leave-types': 'admin-leave-types',
+  '/admin/teams': 'admin-teams',
+  '/admin/holidays': 'admin-holidays',
+  '/admin/balances/adjust': 'admin-balance-adjust',
+  '/admin/workflow-config': 'admin-workflow',
+  '/admin/dashboard': 'admin-dashboard',
   '/super-admin': 'super-admin',
-  '/profil': 'profile',
-  '/notifications': 'notifications',
 };
 
 export function SidebarRail({
