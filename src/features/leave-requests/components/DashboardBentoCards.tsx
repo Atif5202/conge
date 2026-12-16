@@ -37,7 +37,7 @@ export function DashboardBentoCards({
   return (
     <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
       {/* Card 1: Mon solde */}
-      <div className="rounded-[24px] bg-[var(--pastel-lavender)] p-5 flex flex-col justify-between gap-5 border border-[#e5e8fb]">
+      <div className="rounded-[24px] bg-[#eef2ff] p-5 flex flex-col justify-between gap-5 border border-[#dbe4ff]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
@@ -47,9 +47,6 @@ export function DashboardBentoCards({
               {messages.balances.currentBalanceLabel}
             </span>
           </div>
-          <span className="rounded-full bg-[#141517] px-3 py-1 text-xs font-medium text-white font-mono-tabular whitespace-nowrap">
-            +{monthlyAccrualDays} j / mois
-          </span>
         </div>
 
         <div className="flex items-baseline gap-2">
@@ -57,7 +54,7 @@ export function DashboardBentoCards({
             {balanceDays}
           </span>
           <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-            / 24 j annuels ({balancePercent}%)
+            jours cumulés
           </span>
         </div>
 
@@ -67,16 +64,16 @@ export function DashboardBentoCards({
               key={`bal-seg-${idx}`}
               className={`h-9 rounded-lg transition-colors ${
                 idx < balanceSegments
-                  ? 'bg-[var(--pastel-lavender-bar)]'
+                  ? 'bg-[#4f46e5]'
                   : 'border border-dashed border-[#c4c9d8] bg-white/40'
               }`}
-/>
+            />
           ))}
         </div>
       </div>
 
       {/* Card 2: Solde Prévisionnel */}
-      <div className="rounded-[24px] bg-[var(--pastel-ice)] p-5 flex flex-col justify-between gap-5 border border-[#dcecf7]">
+      <div className="rounded-[24px] bg-[#f0f9ff] p-5 flex flex-col justify-between gap-5 border border-[#dcf5ff]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
@@ -96,7 +93,7 @@ export function DashboardBentoCards({
             {projectedDays}
           </span>
           <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-            / 24 j annuels
+            jours prévus
           </span>
         </div>
 
@@ -106,10 +103,10 @@ export function DashboardBentoCards({
               key={`proj-seg-${idx}`}
               className={`h-9 rounded-lg transition-colors ${
                 idx < usedSegments
-                  ? 'bg-[var(--pastel-ice-bar)]'
+                  ? 'bg-[#0ea5e9]'
                   : 'border border-dashed border-[#bccad6] bg-white/40'
               }`}
-/>
+            />
           ))}
         </div>
       </div>
@@ -122,7 +119,7 @@ export function DashboardBentoCards({
               Planifier vos prochains congés
             </h2>
             <p className="text-xs text-[#b8bec9] leading-relaxed">
-              Report intégral en fin d&apos;année, sans plafond ni expiration.
+              Report intégral en fin d'année, sans plafond ni expiration.
             </p>
           </div>
           <div className="shrink-0">

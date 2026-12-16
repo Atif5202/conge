@@ -140,14 +140,14 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
           <button
             type="button"
             onClick={() => openEdit(row)}
-            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
             {messages.admin.editHolidayButton}
           </button>
           <button
             type="button"
             onClick={() => handleDelete(row.id)}
-            className="text-xs text-[var(--status-error)] hover:opacity-80 underline underline-offset-2"
+            className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
           >
             {messages.admin.deleteHolidayButton}
           </button>

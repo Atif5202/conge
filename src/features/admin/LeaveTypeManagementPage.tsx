@@ -22,6 +22,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [viewType, setViewType] = useState<LeaveTypeItem | null>(null);
   // Create/Edit modal
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
@@ -162,21 +163,10 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
       align: 'right',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openEdit(row)}
-            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
-          >
-            {messages.admin.editUserButton}
-          </button>
+          <button type="button" onClick={() => setViewType(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
           {!row.isSystem && (
-            <button
-              type="button"
-              onClick={() => handleDelete(row.id)}
-              className="text-xs text-[var(--status-error)] hover:opacity-80 underline underline-offset-2"
-            >
-              {messages.common.delete}
-            </button>
+            <button type="button" onClick={() => handleDelete(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]">{messages.common.delete}</button>
           )}
         </div>
       ),
@@ -216,6 +206,17 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
           emptyMessage="Aucun type de congé trouvé."
         />
       </div>
+
+      <Modal open={!!viewType} title="Détail type de congé" onClose={() => setViewType(null)}>
+        {viewType ? (
+          <div className="space-y-2 text-sm">
+            <p><span className="text-[var(--text-secondary)]">Code:</span> <span className="font-medium">{viewType.code}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Libellé:</span> <span className="font-medium">{viewType.label}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Actif:</span> <span className="font-medium">{viewType.isActive ? 'Oui' : 'Non'}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Système:</span> <span className="font-medium">{viewType.isSystem ? 'Oui' : 'Non'}</span></p>
+          </div>
+        ) : null}
+      </Modal>
 
       {/* Create/Edit Modal */}
       <Modal

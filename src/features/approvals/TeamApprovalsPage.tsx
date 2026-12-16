@@ -75,14 +75,18 @@ export function TeamApprovalsPage() {
   }, [loadAll]);
 
   const handleApprove = async (requestId: number) => {
-    setSelectedRequest(null);
-    setSelectedDecision(null);
-    await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
-      method: 'POST',
-      body: JSON.stringify({ decision: 'approve', comment: '' }),
-    });
-    setFeedback(messages.approvals.approvedSuccess);
-    await loadAll();
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: 'approve', comment: '' }),
+      });
+      setFeedback(messages.approvals.approvedSuccess);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    }
   };
 
   const handleReject = async (requestId: number) => {
@@ -97,16 +101,24 @@ export function TeamApprovalsPage() {
     decision: 'approve' | 'reject',
     comment: string,
   ) => {
-    await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
-      method: 'POST',
-      body: JSON.stringify({ decision, comment }),
-    });
-    setFeedback(
-      decision === 'approve'
-        ? messages.approvals.approvedSuccess
-        : messages.approvals.rejectedSuccess,
-    );
-    await loadAll();
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiRequest<LeaveRequestItem>(`/approvals/requests/${requestId}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, comment }),
+      });
+      setSelectedRequest(null);
+      setSelectedDecision(null);
+      setFeedback(
+        decision === 'approve'
+          ? messages.approvals.approvedSuccess
+          : messages.approvals.rejectedSuccess,
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    }
   };
 
   const balanceColumns: TableColumn<BalanceSummary>[] = [

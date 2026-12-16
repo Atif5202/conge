@@ -24,6 +24,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [viewItem, setViewItem] = useState<ManualBalanceAdjustmentItem | null>(null);
   // Create modal
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [adjustUserId, setAdjustUserId] = useState<number | null>(null);
@@ -151,6 +152,14 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
         </span>
       ),
     },
+    {
+      key: 'actions',
+      header: messages.common.actions,
+      align: 'right',
+      render: (row) => (
+        <button type="button" onClick={() => setViewItem(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+      ),
+    },
   ];
 
   return (
@@ -190,6 +199,16 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
           onPageChange={setPage}
         />
       </div>
+
+      <Modal open={!!viewItem} title="Détail ajustement" onClose={() => setViewItem(null)}>
+        {viewItem ? (
+          <div className="space-y-2 text-sm">
+            <p><span className="text-[var(--text-secondary)]">Utilisateur:</span> <span className="font-medium">{viewItem.adjustedByMatricule ?? viewItem.userId}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Delta jours:</span> <span className="font-medium">{viewItem.daysDelta}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Motif:</span> <span className="font-medium">{viewItem.reason}</span></p>
+          </div>
+        ) : null}
+      </Modal>
 
       {/* Create Modal */}
       <Modal

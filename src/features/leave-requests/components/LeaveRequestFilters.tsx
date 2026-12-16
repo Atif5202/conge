@@ -49,50 +49,62 @@ export function LeaveRequestFilters({
 
   return (
     <div
-      className={`rounded-[24px] border border-[var(--border-hairline)] bg-white p-6 space-y-4 ${hasFilters ? 'border-[#141517]/30' : ''}`}
+      className={`rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 space-y-4 ${hasFilters ? 'border-[#141517]/30' : ''}`}
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <Input
-          label={messages.leaveRequests.searchPlaceholder}
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={messages.leaveRequests.searchPlaceholder}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-4 items-end">
+        <div className="xl:col-span-4">
+          <Input
+            label="Recherche"
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={messages.leaveRequests.searchPlaceholder}
+          />
+        </div>
 
-        <Select
-          label={messages.leaveRequests.filterStatus}
-          value={statusFilter}
-          placeholderOption="Tous les statuts"
-          options={statusOptions}
-          onChange={(e) => onStatusChange(e.target.value)}
-        />
+        <div className="xl:col-span-2">
+          <Select
+            label="Statut"
+            value={statusFilter}
+            placeholderOption="Tous les statuts"
+            options={statusOptions}
+            onChange={(e) => onStatusChange(e.target.value)}
+          />
+        </div>
 
-        <Input
-          label={messages.leaveRequests.filterStartDate}
-          type="date"
-          value={startDateFilter}
-          onChange={(e) => onStartDateChange(e.target.value)}
-        />
+        <div className="xl:col-span-2">
+          <Input
+            label="Date de début"
+            type="date"
+            value={startDateFilter}
+            onChange={(e) => onStartDateChange(e.target.value)}
+          />
+        </div>
 
-        <Input
-          label={messages.leaveRequests.filterEndDate}
-          type="date"
-          value={endDateFilter}
-          onChange={(e) => onEndDateChange(e.target.value)}
-        />
+        <div className="xl:col-span-2">
+          <Input
+            label="Date de fin"
+            type="date"
+            value={endDateFilter}
+            onChange={(e) => onEndDateChange(e.target.value)}
+          />
+        </div>
+
+        <div className="xl:col-span-2 flex items-end">
+          {hasFilters ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onReset}
+              className="w-full"
+            >
+              Réinitialiser
+            </Button>
+          ) : (
+            <div className="hidden xl:block h-[42px]" />
+          )}
+        </div>
       </div>
-
-      {hasFilters && (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onReset}
-          className="w-full md:w-auto"
-        >
-          Réinitialiser les filtres
-        </Button>
-      )}
     </div>
   );
 }

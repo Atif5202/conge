@@ -7,6 +7,15 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
+import type { RoleCode } from '../shared/types';
+
+function getDefaultPathForRole(role: RoleCode): string {
+  if (role === 'admin') return '/admin';
+  if (role === 'superadmin') return '/super-admin';
+  if (role === 'hr') return '/rh';
+  if (role === 'manager') return '/approbations';
+  return '/espace-personnel';
+}
 import { LoginPage } from '../features/auth/LoginPage';
 import { PasswordResetForm } from '../features/auth/components/PasswordResetForm';
 import { AppShell } from './AppShell';
@@ -66,11 +75,6 @@ const TeamManagementPage = lazy(() =>
     default: m.TeamManagementPage,
   })),
 );
-const HolidayManagementPage = lazy(() =>
-  import('../features/admin/HolidayManagementPage').then((m) => ({
-    default: m.HolidayManagementPage,
-  })),
-);
 const ManualBalanceAdjustmentPage = lazy(() =>
   import('../features/admin/ManualBalanceAdjustmentPage').then((m) => ({
     default: m.ManualBalanceAdjustmentPage,
@@ -79,6 +83,17 @@ const ManualBalanceAdjustmentPage = lazy(() =>
 const WorkflowConfigPage = lazy(() =>
   import('../features/admin/WorkflowConfigPage').then((m) => ({
     default: m.WorkflowConfigPage,
+  })),
+);
+
+const ProfilePage = lazy(() =>
+  import('../features/auth/ProfilePage').then((m) => ({
+    default: m.ProfilePage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import('../features/auth/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
   })),
 );
 
@@ -112,8 +127,11 @@ function RequireRole({
   children: React.ReactNode;
 }) {
   const { user } = useAuth();
-  if (!user || !allowedRoles.includes(user.role)) {
-    return <Navigate to="/espace-personnel" replace />;
+  if (!user) {
+    return <Navigate to="/connexion" replace />;
+  }
+  if (!allowedRoles.includes(user.role)) {
+    return <Navigate to={getDefaultPathForRole(user.role)} replace />;
   }
   return <>{children}</>;
 }
@@ -165,6 +183,12 @@ function PasswordResetRoute() {
   );
 }
 
+function RoleDefaultRedirect() {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/connexion" replace />;
+  return <Navigate to={getDefaultPathForRole(user.role)} replace />;
+}
+
 /**
  * Layout principal de l'application avec ses routes internes.
  */
@@ -175,15 +199,15 @@ function AppShellWithRoutes() {
         <Routes>
           <Route
             path="/espace-personnel"
-            element={<RequireAuth><MyLeaveRequestsPage /></RequireAuth>}
+            element={<RequireRole allowedRoles={['agent','manager','hr']}><MyLeaveRequestsPage /></RequireRole>}
           />
           <Route
             path="/mes-demandes"
-            element={<RequireAuth><AllLeaveRequestsPage /></RequireAuth>}
+            element={<RequireRole allowedRoles={['agent','manager','hr']}><AllLeaveRequestsPage /></RequireRole>}
           />
           <Route
             path="/calendrier"
-            element={<RequireAuth><LeaveCalendarPage /></RequireAuth>}
+            element={<RequireRole allowedRoles={['agent','manager','hr']}><LeaveCalendarPage /></RequireRole>}
           />
           <Route
             path="/approbations"
@@ -196,7 +220,7 @@ function AppShellWithRoutes() {
           <Route
             path="/rh"
             element={
-              <RequireRole allowedRoles={['hr', 'admin']}>
+              <RequireRole allowedRoles={['hr']}>
                 <HrOverviewPage />
               </RequireRole>
             }
@@ -204,7 +228,7 @@ function AppShellWithRoutes() {
           <Route
             path="/admin"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <AdminDashboardPage />
               </RequireRole>
             }
@@ -212,7 +236,7 @@ function AppShellWithRoutes() {
           <Route
             path="/admin/users"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <UserManagementPage />
               </RequireRole>
             }
@@ -220,7 +244,7 @@ function AppShellWithRoutes() {
           <Route
             path="/admin/leave-types"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <LeaveTypeManagementPage />
               </RequireRole>
             }
@@ -228,23 +252,15 @@ function AppShellWithRoutes() {
           <Route
             path="/admin/teams"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <TeamManagementPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/admin/holidays"
-            element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
-                <HolidayManagementPage />
               </RequireRole>
             }
           />
           <Route
             path="/admin/balances/adjust"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <ManualBalanceAdjustmentPage />
               </RequireRole>
             }
@@ -252,7 +268,7 @@ function AppShellWithRoutes() {
           <Route
             path="/admin/workflow-config"
             element={
-              <RequireRole allowedRoles={['admin', 'superadmin']}>
+              <RequireRole allowedRoles={['admin']}>
                 <WorkflowConfigPage />
               </RequireRole>
             }
@@ -265,8 +281,16 @@ function AppShellWithRoutes() {
               </RequireRole>
             }
           />
-          <Route path="/" element={<Navigate to="/espace-personnel" replace />} />
-          <Route path="*" element={<Navigate to="/espace-personnel" replace />} />
+          <Route
+            path="/profil"
+            element={<RequireAuth><ProfilePage /></RequireAuth>}
+          />
+          <Route
+            path="/notifications"
+            element={<RequireAuth><NotificationsPage /></RequireAuth>}
+          />
+          <Route path="/" element={<RoleDefaultRedirect />} />
+          <Route path="*" element={<RoleDefaultRedirect />} />
         </Routes>
       </Suspense>
     </AppShell>

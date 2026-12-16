@@ -23,7 +23,6 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-users': '/admin/users',
   'admin-leave-types': '/admin/leave-types',
   'admin-teams': '/admin/teams',
-  'admin-holidays': '/admin/holidays',
   'admin-balance-adjust': '/admin/balances/adjust',
   'admin-workflow': '/admin/workflow-config',
   'admin-dashboard': '/admin/dashboard',
@@ -40,7 +39,6 @@ const PATH_TO_TAB: Record<string, NavTab> = {
   '/admin/users': 'admin-users',
   '/admin/leave-types': 'admin-leave-types',
   '/admin/teams': 'admin-teams',
-  '/admin/holidays': 'admin-holidays',
   '/admin/balances/adjust': 'admin-balance-adjust',
   '/admin/workflow-config': 'admin-workflow',
   '/admin/dashboard': 'admin-dashboard',
@@ -71,7 +69,7 @@ export function SidebarRail({
   };
 
   return (
-    <aside className="hidden lg:flex lg:w-[200px] lg:flex-col lg:items-start lg:justify-between lg:py-6 lg:bg-[var(--bg-rail)] text-white shrink-0">
+    <aside className="hidden lg:flex lg:w-[200px] lg:flex-col lg:items-start lg:justify-between lg:py-6 lg:bg-[var(--bg-rail)] text-white shrink-0 lg:h-screen lg:sticky lg:top-0 lg:overflow-y-auto">
       <div className="flex flex-col items-start gap-7 w-full px-3 pt-3">
         <button
           type="button"

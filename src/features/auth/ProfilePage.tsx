@@ -12,7 +12,7 @@ interface ProfilePageProps {}
 
 export function ProfilePage({}: ProfilePageProps) {
   const messages = getMessages('fr');
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, logout } = useAuth();
   const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState<string>('');
@@ -58,8 +58,7 @@ export function ProfilePage({}: ProfilePageProps) {
   };
 
   const handleLogout = async () => {
-    await apiRequest('/auth/logout', { method: 'POST' });
-    navigate('/connexion');
+    await logout();
   };
 
   if (!user) {

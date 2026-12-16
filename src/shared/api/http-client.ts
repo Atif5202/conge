@@ -98,6 +98,10 @@ export async function apiRequest<T>(path: string, init: ApiRequestOptions = {}):
     const message =
       typeof record.error === 'string' ? record.error : `Erreur HTTP ${response.status}`;
     const code = typeof record.code === 'string' ? record.code : 'REQUEST_FAILED';
+    if (response.status === 401) {
+      memoryToken = null;
+      try { localStorage.removeItem('conge_auth_token'); } catch {}
+    }
     throw new ApiRequestError(response.status, code, message);
   }
 

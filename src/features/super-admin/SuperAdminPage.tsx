@@ -87,7 +87,7 @@ export function SuperAdminPage({}: SuperAdminPageProps) {
     setError(null);
     setCreateLoading(true);
     try {
-      await apiRequest<{ id: number }>('/api/admin/users', {
+      await apiRequest<{ id: number }>('/admin/users', {
         method: 'POST',
         body: JSON.stringify({
           matricule: createMatricule,

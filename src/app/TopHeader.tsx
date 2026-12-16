@@ -1,5 +1,7 @@
-import { LogOut, Menu, Plus, X } from 'lucide-react';
+import { LogOut, Menu, Plus, User, X } from 'lucide-react';
+import { NotificationBell } from '../features/leave-requests/components/NotificationBell';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import { getMessages } from '../shared/i18n';
 import type { UserProfile } from '../shared/types';
 import { Button } from '../shared/ui/Button';
@@ -32,11 +34,40 @@ export function TopHeader({
   const location = useLocation();
   const messages = getMessages('fr');
   const activeItem = navItems.find((item) => item.id === activeTab);
+  const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const handleTabClick = (tab: NavTab) => {
     navigate(`/`);
     onSelectTab(tab);
   };
+
+  const handleProfileClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setUserMenuOpen(!userMenuOpen);
+  };
+
+  const handleProfileLink = () => {
+    navigate('/profil');
+    setUserMenuOpen(false);
+  };
+
+  const handleLogoutClick = () => {
+    setUserMenuOpen(false);
+    onLogout();
+  };
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (userMenuOpen && userMenuRef.current && target && !userMenuRef.current.contains(target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [userMenuOpen]);
 
   return (
     <>
@@ -60,18 +91,51 @@ export function TopHeader({
                     : 'des Congés'}
                 </span>
               </h1>
-              <p className="hidden sm:block text-xs text-[var(--text-secondary)] font-mono-tabular mt-0.5 truncate">
-                {user.matricule} · {user.firstName} {user.lastName} · {messages.roles[user.role]}
-                {user.teamName ? ` · ${user.teamName}` : ''} · Solde : {balanceDays} j
-              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <Button variant="secondary" size="sm" onClick={onLogout}>
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{messages.app.logout}</span>
-            </Button>
+          <div className="flex items-center gap-3 shrink-0">
+            <NotificationBell onOpenNotifications={() => navigate('/notifications')} />
+            <div className="relative flex items-center gap-3" ref={userMenuRef}>
+              <button
+                type="button"
+                onClick={handleProfileClick}
+                aria-expanded={userMenuOpen}
+                className="flex items-center gap-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 cursor-pointer hover:bg-[var(--bg-subtle-hover)] transition-colors"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--text-primary)] text-white">
+                  <User className="h-4 w-4" />
+                </div>
+                <div className="hidden sm:flex flex-col items-start">
+                  <span className="text-xs font-medium text-[var(--text-primary)]">
+                    {user.firstName} {user.lastName}
+                  </span>
+                  <span className="text-[10px] text-[var(--text-secondary)]">
+                    {user.matricule}
+                  </span>
+                </div>
+              </button>
+
+              <div className={`absolute right-0 mt-2 w-48 rounded-xl border border-[var(--border-hairline)] bg-white shadow-lg p-2 z-50 ${userMenuOpen ? 'block' : 'hidden'}`}>
+                <button
+                  type="button"
+                  onClick={handleProfileLink}
+                  className="w-full text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
+                >
+                  Mon profil
+                </button>
+                <div className="h-px bg-[var(--border-hairline)] my-1" />
+                <button
+                  type="button"
+                  onClick={handleLogoutClick}
+                  className="w-full text-left px-3 py-2 text-sm text-[var(--status-error)] font-medium hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
+                >
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Se déconnecter
+                </button>
+              </div>
+            </div>
+
             <Button variant="danger" size="sm" onClick={onJumpToNewRequest}>
               <Plus className="h-3.5 w-3.5" />
               <span>Créer une demande</span>

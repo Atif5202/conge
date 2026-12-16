@@ -25,6 +25,19 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  // Create modal
+  const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
+  const [createMatricule, setCreateMatricule] = useState<string>('');
+  const [createFirstName, setCreateFirstName] = useState<string>('');
+  const [createLastName, setCreateLastName] = useState<string>('');
+  const [createEmail, setCreateEmail] = useState<string>('');
+  const [createRole, setCreateRole] = useState<RoleCode>('agent');
+  const [createPassword, setCreatePassword] = useState<string>('');
+  const [createLoading, setCreateLoading] = useState<boolean>(false);
+
+  // View modal
+  const [viewUser, setViewUser] = useState<UserProfile | null>(null);
+
   // Edit modal
   const [editModalOpen, setEditModalOpen] = useState<boolean>(false);
   const [editUser, setEditUser] = useState<UserProfile | null>(null);
@@ -55,7 +68,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
       { value: 'manager', label: messages.roles.manager },
       { value: 'hr', label: messages.roles.hr },
       { value: 'admin', label: messages.roles.admin },
-      { value: 'superadmin', label: messages.roles.superadmin },
     ],
     [messages.roles],
   );
@@ -86,7 +98,12 @@ export function UserManagementPage({}: UserManagementPageProps) {
         `/admin/users?${params.toString()}`,
         { signal: controller.signal },
       );
-      setUsers(res);
+      const filteredItems = res.items.filter((u) => u.role !== 'superadmin');
+      setUsers({
+        ...res,
+        items: filteredItems,
+        total: Math.max(0, res.total - (res.items.length - filteredItems.length)),
+      });
     } catch (err) {
       if (isAbortError(err)) {
         return;
@@ -126,6 +143,47 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const openDeactivate = (userId: number) => {
     setDeactivateUserId(userId);
     setDeactivateModalOpen(true);
+  };
+
+  const handleCreateUser = async () => {
+    setError(null);
+    setFeedback(null);
+    if (!createMatricule.trim() || !createFirstName.trim() || !createLastName.trim() || !createEmail.trim() || !createPassword.trim()) {
+      setError('Veuillez remplir tous les champs obligatoires.');
+      return;
+    }
+    if (createPassword.length < 8) {
+      setError('Le mot de passe initial doit contenir au moins 8 caractères.');
+      return;
+    }
+    setCreateLoading(true);
+    try {
+      await apiRequest('/admin/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          matricule: createMatricule.trim(),
+          firstName: createFirstName.trim(),
+          lastName: createLastName.trim(),
+          email: createEmail.trim(),
+          role: createRole,
+          initialPassword: createPassword,
+        }),
+      });
+      setFeedback('Utilisateur créé avec succès.');
+      setCreateModalOpen(false);
+      setCreateMatricule('');
+      setCreateFirstName('');
+      setCreateLastName('');
+      setCreateEmail('');
+      setCreateRole('agent');
+      setCreatePassword('');
+      setPage(1);
+      void loadUsers();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setCreateLoading(false);
+    }
   };
 
   const handleSaveUser = async () => {
@@ -256,35 +314,14 @@ export function UserManagementPage({}: UserManagementPageProps) {
         const isSelf = row.id === user?.id;
         return (
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openEdit(row)}
-              className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
-            >
-              {messages.admin.editUserButton}
-            </button>
+            <button type="button" onClick={() => setViewUser(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+            <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
             {!isSelf && (
-              <button
-                type="button"
-                onClick={() => openResetPassword(row.id)}
-                className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
-              >
-                {messages.admin.resetPasswordButton}
-              </button>
+              <button type="button" onClick={() => openResetPassword(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.resetPasswordButton}</button>
             )}
             {!isSelf && (
-              <button
-                type="button"
-                onClick={() => openDeactivate(row.id)}
-                className={`text-xs underline underline-offset-2 ${
-                  row.isActive
-                    ? 'text-[var(--status-error)] hover:text-[var(--status-error)]/80'
-                    : 'text-[var(--status-success)] hover:text-[var(--status-success)]/80'
-                }`}
-              >
-                {row.isActive
-                  ? messages.admin.deactivateUserButton
-                  : messages.admin.activateUserButton}
+              <button type="button" onClick={() => openDeactivate(row.id)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium ${row.isActive ? 'border-[#fecaca] bg-[#fff1f2] text-[var(--status-error)] hover:bg-[#ffe4e6]' : 'border-[#bbf7d0] bg-[#f0fdf4] text-[var(--status-success)] hover:bg-[#dcfce7]'}`}>
+                {row.isActive ? messages.admin.deactivateUserButton : messages.admin.activateUserButton}
               </button>
             )}
           </div>
@@ -304,6 +341,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
             Gestion des agents, rôles et équipes.
           </p>
         </div>
+        <Button type="button" variant="danger" size="sm" onClick={() => setCreateModalOpen(true)}>
+          Créer un utilisateur
+        </Button>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -497,6 +537,106 @@ export function UserManagementPage({}: UserManagementPageProps) {
               disabled={resetLoading || resetNewPassword.length < 8}
             >
               {resetLoading ? 'Enregistrement…' : messages.admin.resetPasswordButton}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!viewUser} title="Détail utilisateur" onClose={() => setViewUser(null)}>
+        {viewUser ? (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <div><p className="text-xs text-[var(--text-secondary)]">Matricule</p><p className="font-medium">{viewUser.matricule}</p></div>
+              <div><p className="text-xs text-[var(--text-secondary)]">Rôle</p><p className="font-medium">{messages.roles[viewUser.role]}</p></div>
+              <div><p className="text-xs text-[var(--text-secondary)]">Prénom</p><p className="font-medium">{viewUser.firstName}</p></div>
+              <div><p className="text-xs text-[var(--text-secondary)]">Nom</p><p className="font-medium">{viewUser.lastName}</p></div>
+              <div className="col-span-2"><p className="text-xs text-[var(--text-secondary)]">Email</p><p className="font-medium">{viewUser.email}</p></div>
+              <div><p className="text-xs text-[var(--text-secondary)]">Équipe</p><p className="font-medium">{viewUser.teamName ?? '—'}</p></div>
+              <div><p className="text-xs text-[var(--text-secondary)]">Statut</p><p className="font-medium">{viewUser.isActive ? 'Actif' : 'Inactif'}</p></div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Create User Modal */}
+      <Modal
+        open={createModalOpen}
+        title="Créer un utilisateur"
+        onClose={() => setCreateModalOpen(false)}
+      >
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleCreateUser(); }}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">Matricule</label>
+              <input
+                type="text"
+                value={createMatricule}
+                onChange={(e) => setCreateMatricule(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">Rôle</label>
+              <select
+                value={createRole}
+                onChange={(e) => setCreateRole(e.target.value as RoleCode)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+              >
+                {roleOptions.filter((r) => r.value !== 'superadmin').map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">Prénom</label>
+              <input
+                type="text"
+                value={createFirstName}
+                onChange={(e) => setCreateFirstName(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">Nom</label>
+              <input
+                type="text"
+                value={createLastName}
+                onChange={(e) => setCreateLastName(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                required
+              />
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">E-mail</label>
+              <input
+                type="email"
+                value={createEmail}
+                onChange={(e) => setCreateEmail(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                required
+              />
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">Mot de passe initial</label>
+              <input
+                type="password"
+                minLength={8}
+                value={createPassword}
+                onChange={(e) => setCreatePassword(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="pt-4 flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)} disabled={createLoading}>
+              Annuler
+            </Button>
+            <Button type="submit" variant="danger" size="sm" disabled={createLoading}>
+              {createLoading ? 'Création…' : 'Créer'}
             </Button>
           </div>
         </form>

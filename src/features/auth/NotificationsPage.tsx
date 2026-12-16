@@ -126,7 +126,7 @@ export function NotificationsPage({}: NotificationsPageProps) {
           <button
             type="button"
             onClick={() => markAsRead(row.id)}
-            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
             Marquer comme lu
           </button>

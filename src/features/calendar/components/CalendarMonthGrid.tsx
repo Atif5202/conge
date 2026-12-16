@@ -9,7 +9,6 @@ interface CalendarMonthGridProps {
   monthDates: string[];
   leadingEmptyCells: number;
   selectedDay: string | null;
-  holidayMap: Map<string, string>;
   getAbsencesForDay: (isoDate: string) => CalendarAbsenceItem[];
   onSelectDay: (isoDate: string) => void;
   userRole?: string;
@@ -20,7 +19,6 @@ export function CalendarMonthGrid({
   monthDates,
   leadingEmptyCells,
   selectedDay,
-  holidayMap,
   getAbsencesForDay,
   onSelectDay,
   userRole,
@@ -52,10 +50,9 @@ export function CalendarMonthGrid({
 
           {monthDates.map((isoDate) => {
             const weekend = isWeekendUtc(isoDate);
-            const holidayLabel = holidayMap.get(isoDate);
             const dayAbsences = getAbsencesForDay(isoDate);
             const isSelected = selectedDay === isoDate;
-            const nonWorking = weekend || Boolean(holidayLabel);
+            const nonWorking = weekend;
             const isFree = !nonWorking && dayAbsences.length === 0;
 
             return (
@@ -69,11 +66,6 @@ export function CalendarMonthGrid({
                   {isoDate.slice(8, 10)}
                 </span>
                 <div className="space-y-0.5">
-                  {holidayLabel ? (
-                    <p className="text-[11px] leading-tight text-[var(--status-warning)] truncate">
-                      {holidayLabel}
-                    </p>
-                  ) : null}
                   {dayAbsences.length > 0 ? (
                     <p className="text-[11px] leading-tight font-semibold text-[#141517]">
                       {dayAbsences.length} absent(s)

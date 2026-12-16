@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { apiRequest, ApiRequestError } from '../../shared/api/http-client';
 import { formatMessage, getMessages } from '../../shared/i18n';
-import type { HalfDayOption, HolidayItem, LeaveTypeItem } from '../../shared/types';
+import type { HalfDayOption, LeaveTypeItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
@@ -21,7 +21,6 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
   const messages = getMessages('fr');
   const { user } = useAuth();
   const [leaveTypes, setLeaveTypes] = useState<LeaveTypeItem[]>([]);
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [leaveTypeId, setLeaveTypeId] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
@@ -36,15 +35,13 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
   useEffect(() => {
     const loadRefs = async () => {
       try {
-        const [typesRes, holidaysRes] = await Promise.all([
-          apiRequest<{ items: LeaveTypeItem[] }>('/leave-requests/types'),
-          apiRequest<{ items: HolidayItem[] }>('/admin/holidays'),
-        ]);
-        setLeaveTypes(typesRes.items);
-        if (typesRes.items.length > 0) {
-          setLeaveTypeId(String(typesRes.items[0].id));
+        const typesRes = await apiRequest<{ items: LeaveTypeItem[] }>('/leave-requests/types');
+        const allowed = new Set(['CONGE_PAYE', 'PERMISSION_EXCEPTIONNELLE', 'PERMISSION_MALADIE']);
+        const items = typesRes.items.filter((t) => allowed.has(t.code));
+        setLeaveTypes(items);
+        if (items.length > 0) {
+          setLeaveTypeId(String(items[0].id));
         }
-        setHolidays(holidaysRes.items);
       } catch {
         // Error surfaced cleanly on submit if references missing
       }
@@ -52,7 +49,7 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
     void loadRefs();
   }, []);
 
-  const holidayDates = useMemo(() => new Set(holidays.map((h) => h.holidayDate)), [holidays]);
+  const holidayDates = useMemo(() => new Set<string>(), []);
 
   const estimatedDays = useMemo(() => {
     if (!startDate || !endDate || startDate > endDate) {

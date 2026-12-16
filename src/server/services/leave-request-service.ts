@@ -198,6 +198,10 @@ export class LeaveRequestService {
     if (!leaveType) {
       throw new ValidationError('Type de congé invalide.');
     }
+    const allowedLeaveTypeCodes = new Set(['CONGE_PAYE', 'PERMISSION_EXCEPTIONNELLE', 'PERMISSION_MALADIE']);
+    if (!allowedLeaveTypeCodes.has(leaveType.code)) {
+      throw new ValidationError('Seuls les types Congé payé, Permission exceptionnelle et Permission maladie sont autorisés.');
+    }
 
     const holidayDates = await this.adminRepo.listHolidayDates();
     const workingDays = calculateWorkingDays({

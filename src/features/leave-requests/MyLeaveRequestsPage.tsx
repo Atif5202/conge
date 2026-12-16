@@ -3,7 +3,6 @@ import type { NavTab } from '../../app/navigation';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type {
-  HolidayItem,
   LeaveRequestItem,
   PaginatedResult,
 } from '../../shared/types';
@@ -36,8 +35,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [page, setPage] = useState<number>(1);
   const [requests, setRequests] = useState<PaginatedResult<LeaveRequestItem> | null>(null);
   const [summaryRequests, setSummaryRequests] = useState<LeaveRequestItem[]>([]);
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
-  const [holidaysLoading, setHolidaysLoading] = useState<boolean>(false);
   const [monthlyAccrualDays, setMonthlyAccrualDays] = useState<number>(2);
   const [balanceByType, setBalanceByType] = useState<BalanceByTypeItem[]>([]);
   const [balanceByTypeLoading, setBalanceByTypeLoading] = useState<boolean>(false);
@@ -49,7 +46,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const requestsAbortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
-  const holidaysAbortRef = useRef<AbortController | null>(null);
 
   const monthOptions = useMemo(() => buildMonthFilterOptions(), []);
 
@@ -107,29 +103,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     }
   }, []);
 
-  const loadHolidays = useCallback(async () => {
-    holidaysAbortRef.current?.abort();
-    const controller = new AbortController();
-    holidaysAbortRef.current = controller;
-
-    setHolidaysLoading(true);
-    try {
-      const res = await apiRequest<{ items: HolidayItem[] }>(
-        '/admin/holidays',
-        { signal: controller.signal },
-      );
-      setHolidays(res.items);
-    } catch (err) {
-      if (isAbortError(err)) {
-        return;
-      }
-      // Silently ignore holiday fetch failures; dashboard remains functional
-    } finally {
-      if (holidaysAbortRef.current === controller) {
-        setHolidaysLoading(false);
-      }
-    }
-  }, []);
 
   useEffect(() => {
     void loadRequests();
@@ -145,12 +118,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     };
   }, [loadSummary, refreshToken]);
 
-  useEffect(() => {
-    void loadHolidays();
-    return () => {
-      holidaysAbortRef.current?.abort();
-    };
-  }, [loadHolidays, refreshToken]);
 
   const loadBalanceByType = useCallback(async () => {
     setBalanceByTypeLoading(true);
@@ -225,14 +192,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       .slice(0, 5);
   }, [summaryRequests]);
 
-  /** Jours fériés à venir (à partir d'aujourd'hui), triés par date. */
-  const today = new Date().toISOString().slice(0, 10);
-  const upcomingHolidays = useMemo(() => {
-    return holidays
-      .filter((h) => h.holidayDate >= today)
-      .sort((a, b) => a.holidayDate.localeCompare(b.holidayDate))
-      .slice(0, 6);
-  }, [holidays, today]);
 
   const scrollToId = (elementId: string, focusInputId?: string) => {
     const el = document.getElementById(elementId);
@@ -356,8 +315,8 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         )}
       </section>
 
-      {/* Mes derniers congés + Prochains jours fériés */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Mes derniers congés */}
+      <section className="grid grid-cols-1 gap-5">
         <div
           className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col gap-4"
         >
@@ -394,79 +353,6 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
           )}
         </div>
 
-        <div
-          className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col gap-4"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              {messages.dashboard.upcomingHolidaysTitle}
-            </h2>
-          </div>
-
-          {holidaysLoading ? (
-            <div className="flex-1 flex items-center justify-center text-[var(--text-secondary)] text-sm py-8">
-              Chargement…
-            </div>
-          ) : upcomingHolidays.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm py-8">
-              Aucun jour férié à venir.
-            </div>
-          ) : (
-            <div className="space-y-3 flex-1 min-h-[200px]">
-              {upcomingHolidays.map((h) => (
-                <div
-                  key={h.id}
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-[#141517]">{h.label}</span>
-                    <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-                      {formatIsoDateLabel(h.holidayDate)}
-                    </span>
-                  </div>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    Dans {Math.ceil(
-                      (new Date(`${h.holidayDate}T00:00:00.000Z`).getTime() -
-                        new Date(`${today}T00:00:00.000Z`).getTime()) /
-                        (1000 * 60 * 60 * 24),
-                    )} j
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <LeaveRequestForm
-        availableDays={balanceDays}
-        onCreated={() => {
-          setRefreshToken((v) => v + 1);
-          void refreshProfile();
-        }}
-      />
-
-      <section id="mes-demandes-liste" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            {messages.leaveRequests.myRequestsTitle}
-          </h2>
-        </div>
-
-        {error ? <Alert tone="error">{error}</Alert> : null}
-        {feedback ? <Alert tone="success">{feedback}</Alert> : null}
-
-        <DataTable
-          columns={columns}
-          rows={requests?.items ?? []}
-          rowKey={(row) => row.id}
-          loading={loading}
-          emptyMessage={messages.leaveRequests.myRequestsEmpty}
-          page={requests?.page ?? 1}
-          totalPages={requests?.totalPages ?? 1}
-          total={requests?.total ?? 0}
-          onPageChange={setPage}
-        />
       </section>
 
       <BalanceOverview refreshToken={refreshToken} />

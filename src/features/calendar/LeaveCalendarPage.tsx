@@ -46,13 +46,6 @@ export function LeaveCalendarPage() {
     void loadCalendar();
   }, [loadCalendar]);
 
-  const holidayMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const h of data?.holidays ?? []) {
-      map.set(h.holidayDate, h.label);
-    }
-    return map;
-  }, [data]);
 
   const monthDates = useMemo(() => {
     const bounds = getMonthBoundsUtc(month);
@@ -111,7 +104,7 @@ export function LeaveCalendarPage() {
       <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
         <span>{messages.calendar.legendWorking}</span>
         <span aria-hidden="true">·</span>
-        <span className="text-[var(--text-muted)]">{messages.calendar.legendWeekendOrHoliday}</span>
+        <span className="text-[var(--text-muted)]">Week-end</span>
         <span aria-hidden="true">·</span>
         <span className="text-[var(--accent-primary)] font-medium">
           {messages.calendar.legendAbsence}
@@ -123,7 +116,6 @@ export function LeaveCalendarPage() {
         monthDates={monthDates}
         leadingEmptyCells={leadingEmptyCells}
         selectedDay={selectedDay}
-        holidayMap={holidayMap}
         getAbsencesForDay={getAbsencesForDay}
         onSelectDay={setSelectedDay}
         userRole={user?.role}
@@ -132,7 +124,6 @@ export function LeaveCalendarPage() {
       {selectedDay ? (
         <CalendarDayDetails
           selectedDay={selectedDay}
-          holidayLabel={holidayMap.get(selectedDay)}
           absences={selectedDayAbsences}
         />
       ) : null}

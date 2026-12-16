@@ -5,7 +5,6 @@ import { formatMessage, getMessages } from '../../shared/i18n';
 import type {
   AppConfigItem,
   BalanceSummary,
-  HolidayItem,
   LeaveRequestItem,
   NotificationLogItem,
   PaginatedResult,
@@ -25,7 +24,6 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { AccrualConfigCard } from './components/AccrualConfigCard';
 import { CreateUserCard } from './components/CreateUserCard';
-import { HolidayConfigCard } from './components/HolidayConfigCard';
 import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
 import { OpenApiModal } from './components/OpenApiModal';
 
@@ -44,7 +42,6 @@ export function AdminConsolePage() {
   const [notifications, setNotifications] = useState<PaginatedResult<NotificationLogItem> | null>(
     null,
   );
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [config, setConfig] = useState<AppConfigItem | null>(null);
 
@@ -76,7 +73,7 @@ export function AdminConsolePage() {
         reqParams.set('month', month);
       }
 
-      const [balRes, reqRes, notifRes, holRes, teamRes, cfgRes] = await Promise.all([
+      const [balRes, reqRes, notifRes, teamRes, cfgRes] = await Promise.all([
         apiRequest<PaginatedResult<BalanceSummary>>(`/admin/balances?${balParams.toString()}`, {
           signal: controller.signal,
         }),
@@ -87,7 +84,6 @@ export function AdminConsolePage() {
           `/admin/notifications?${notifParams.toString()}`,
           { signal: controller.signal },
         ),
-        apiRequest<{ items: HolidayItem[] }>('/admin/holidays', { signal: controller.signal }),
         apiRequest<{ items: TeamItem[] }>('/admin/teams', { signal: controller.signal }),
         apiRequest<AppConfigItem>('/admin/config', { signal: controller.signal }),
       ]);
@@ -95,7 +91,6 @@ export function AdminConsolePage() {
       setBalances(balRes);
       setRequests(reqRes);
       setNotifications(notifRes);
-      setHolidays(holRes.items);
       setTeams(teamRes.items);
       setConfig(cfgRes);
     } catch (err) {
@@ -280,14 +275,9 @@ export function AdminConsolePage() {
         />
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <AccrualConfigCard
           config={config}
-          onSuccess={handleSuccess}
-          onError={handleError}
-        />
-        <HolidayConfigCard
-          holidays={holidays}
           onSuccess={handleSuccess}
           onError={handleError}
         />

@@ -47,8 +47,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
-      <div className="w-full max-w-none flex flex-col lg:flex-row">
+    <div className="min-h-screen lg:h-screen bg-white flex flex-col lg:overflow-hidden">
+      <div className="w-full max-w-none flex flex-col lg:flex-row lg:h-full">
         <SidebarRail
           user={user}
           navItems={visibleNavItems}
@@ -57,7 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onLogout={() => void logout()}
         />
 
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-y-auto">
           <TopHeader
             user={user}
             balanceDays={balanceDays}

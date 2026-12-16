@@ -4,13 +4,11 @@ import { formatIsoDateLabel } from '../../../shared/working-days';
 
 interface CalendarDayDetailsProps {
   selectedDay: string;
-  holidayLabel?: string;
   absences: CalendarAbsenceItem[];
 }
 
 export function CalendarDayDetails({
   selectedDay,
-  holidayLabel,
   absences,
 }: CalendarDayDetailsProps) {
   const messages = getMessages('fr');
@@ -22,10 +20,6 @@ export function CalendarDayDetails({
           date: formatIsoDateLabel(selectedDay),
         })}
       </h3>
-
-      {holidayLabel ? (
-        <p className="text-sm text-[var(--status-warning)]">Jour férié : {holidayLabel}</p>
-      ) : null}
 
       {absences.length === 0 ? (
         <p className="text-sm text-[var(--text-secondary)]">{messages.calendar.noAbsenceOnDay}</p>

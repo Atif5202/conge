@@ -21,6 +21,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [viewTeam, setViewTeam] = useState<TeamItem | null>(null);
   // Create/Edit modal
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
@@ -157,20 +158,9 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
       align: 'right',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openEdit(row)}
-            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
-          >
-            {messages.admin.editUserButton}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDelete(row.id)}
-            className="text-xs text-[var(--status-error)] hover:opacity-80 underline underline-offset-2"
-          >
-            {messages.common.delete}
-          </button>
+          <button type="button" onClick={() => setViewTeam(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
+          <button type="button" onClick={() => handleDelete(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]">{messages.common.delete}</button>
         </div>
       ),
     },
@@ -209,6 +199,16 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
           emptyMessage="Aucune équipe trouvée."
         />
       </div>
+
+      <Modal open={!!viewTeam} title="Détail équipe" onClose={() => setViewTeam(null)}>
+        {viewTeam ? (
+          <div className="space-y-2 text-sm">
+            <p><span className="text-[var(--text-secondary)]">Nom:</span> <span className="font-medium">{viewTeam.name}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Manager:</span> <span className="font-medium">{viewTeam.managerName ?? '—'}</span></p>
+            <p><span className="text-[var(--text-secondary)]">Membres:</span> <span className="font-medium">{viewTeam.memberCount}</span></p>
+          </div>
+        ) : null}
+      </Modal>
 
       {/* Create/Edit Modal */}
       <Modal
