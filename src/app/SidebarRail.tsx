@@ -71,8 +71,8 @@ export function SidebarRail({
   };
 
   return (
-    <aside className="hidden lg:flex lg:w-[76px] lg:flex-col lg:items-center lg:justify-between lg:py-6 lg:bg-[var(--bg-rail)] text-white shrink-0">
-      <div className="flex flex-col items-center gap-7 w-full">
+    <aside className="hidden lg:flex lg:w-[200px] lg:flex-col lg:items-start lg:justify-between lg:py-6 lg:bg-[var(--bg-rail)] text-white shrink-0">
+      <div className="flex flex-col items-start gap-7 w-full px-3 pt-3">
         <button
           type="button"
           onClick={() => {
@@ -86,7 +86,7 @@ export function SidebarRail({
           <BrandMark />
         </button>
 
-        <nav aria-label="Navigation latérale" className="flex flex-col items-center gap-2.5 w-full">
+        <nav aria-label="Navigation latérale" className="flex flex-col items-start gap-2 w-full px-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -97,20 +97,19 @@ export function SidebarRail({
                 onClick={() => handleTabClick(item.id)}
                 aria-label={item.label}
                 title={item.label}
-                className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--bg-rail-active)] text-white ring-1 ring-white/15'
-                    : 'text-[#9ca3af] hover:bg-[var(--bg-rail-hover)] hover:text-white'
-                }`}
+                className={`flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors cursor-pointer w-full ${active ? 'bg-[var(--bg-rail-active)] text-white ring-1 ring-white/15' : 'text-[#9ca3af] hover:bg-[var(--bg-rail-hover)] hover:text-white'}`}
               >
-                <Icon className="h-[18px] w-[18px]" />
+                <div className="flex h-9 w-9 items-center justify-center shrink-0">
+                  <Icon className="h-[18px] w-[18px]" />
+                </div>
+                <span className="text-xs font-medium whitespace-nowrap">{item.label}</span>
               </button>
             );
           })}
         </nav>
       </div>
 
-      <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-col items-start gap-3 px-3 pb-3">
         <button
           type="button"
           onClick={onLogout}

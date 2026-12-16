@@ -127,6 +127,7 @@ export function openDatabase(config: MysqlConnectionConfig): MysqlDb {
     dateStrings: true,
     enableKeepAlive: true,
     waitForConnections: true,
+    allowPublicKeyRetrieval: true,
   });
   return new MysqlDb(pool);
 }
