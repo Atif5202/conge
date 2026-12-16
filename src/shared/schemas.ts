@@ -155,4 +155,28 @@ export const updateTeamSchema = z
     message: 'Au moins un champ à mettre à jour est requis',
   });
 
+export const createLeaveTypeSchema = z.object({
+  code: z.string().trim().min(2, 'Le code doit contenir au moins 2 caractères').max(64).regex(/^[A-Z0-9_]+$/, 'Le code ne peut contenir que des lettres majuscules, chiffres et underscores'),
+  label: z.string().trim().min(2, 'Le libellé est requis').max(128),
+  isActive: z.boolean().default(true),
+  isSystem: z.boolean().default(false),
+});
 
+export const updateLeaveTypeSchema = z.object({
+  label: z.string().trim().min(2, 'Le libellé est requis').max(128).optional(),
+  isActive: z.boolean().optional(),
+  isSystem: z.boolean().optional(),
+}).refine((data) => Object.keys(data).length > 0, {
+  message: 'Au moins un champ à mettre à jour est requis',
+});
+
+export const manualBalanceAdjustmentSchema = z.object({
+  userId: z.number().int().positive('Identifiant utilisateur invalide'),
+  daysDelta: z.number().refine((v) => v !== 0, 'Le delta doit être différent de zéro'),
+  reason: z.string().trim().min(3, 'Le motif doit contenir au moins 3 caractères').max(512),
+});
+
+export const approvalWorkflowConfigSchema = z.object({
+  configKey: z.string().trim().min(1, 'La clé est requise').max(128),
+  configValue: z.string().trim().min(1, 'La valeur est requise'),
+});

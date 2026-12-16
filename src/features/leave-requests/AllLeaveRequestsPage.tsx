@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { apiRequest, ApiRequestError, isAbortError, getAuthToken } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem, PaginatedResult } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
@@ -8,6 +8,7 @@ import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { useAuth } from '../auth/AuthContext';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { LeaveRequestFilters } from './components/LeaveRequestFilters';
 import { LeaveRequestTable } from './components/LeaveRequestTable';
 import { LeaveRequestDetail } from './components/LeaveRequestDetail';
@@ -35,6 +36,8 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
   // Modals
   const [viewModalOpen, setViewModalOpen] = useState<boolean>(false);
   const [editModalOpen, setEditModalOpen] = useState<boolean>(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState<boolean>(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequestItem | null>(null);
 
   // Edit form state
@@ -45,7 +48,56 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
   const [editReason, setEditReason] = useState<string>('');
   const [editLoading, setEditLoading] = useState<boolean>(false);
 
+  const [exportLoading, setExportLoading] = useState<boolean>(false);
+
   const abortRef = useRef<AbortController | null>(null);
+
+  const handleExport = async () => {
+    setExportLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({
+        page: '1',
+        pageSize: '1000',
+      });
+      if (statusFilter) {
+        params.set('status', statusFilter);
+      }
+      if (startDateFilter) {
+        params.set('startDate', startDateFilter);
+      }
+      if (endDateFilter) {
+        params.set('endDate', endDateFilter);
+      }
+      if (search) {
+        params.set('search', search);
+      }
+
+      const res = await fetch(`/api/leave-requests/export?${params.toString()}`, {
+        headers: {
+          Authorization: `Bearer ${getAuthToken() ?? ''}`,
+        },
+      });
+
+      if (!res.ok) {
+        throw new Error('Échec de l\'export.');
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'mes-demandes-conges.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : messages.app.unexpectedError);
+    } finally {
+      setExportLoading(false);
+    }
+  };
 
   const loadLeaveTypes = useCallback(async () => {
     try {
@@ -127,6 +179,18 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
     }
   };
 
+  const handleConfirmCancel = (requestId: number) => {
+    setConfirmCancelId(requestId);
+    setConfirmCancelOpen(true);
+  };
+
+  const handleConfirmCancelConfirmed = async () => {
+    if (confirmCancelId === null) return;
+    setConfirmCancelOpen(false);
+    setConfirmCancelId(null);
+    await handleCancel(confirmCancelId);
+  };
+
   const handleUpdate = async () => {
     if (!selectedRequest) return;
     setEditLoading(true);
@@ -175,6 +239,15 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
             {messages.leaveRequests.allRequestsSubtitle}
           </p>
         </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={handleExport}
+          disabled={exportLoading}
+        >
+          {exportLoading ? 'Export…' : 'Exporter CSV'}
+        </Button>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -234,6 +307,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
             openEdit(req);
           }
         }}
+        onConfirmCancel={handleConfirmCancel}
         onCancel={handleCancel}
       />
 
@@ -266,7 +340,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
               size="sm"
               onClick={() => {
                 setViewModalOpen(false);
-                void handleCancel(selectedRequest.id);
+                handleConfirmCancel(selectedRequest.id);
               }}
             >
               {messages.leaveRequests.cancelActionLabel}
@@ -274,6 +348,17 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
           </div>
         )}
       </Modal>
+
+      {/* Confirm Cancel Modal */}
+      <ConfirmActionModal
+        open={confirmCancelOpen}
+        title="Annuler la demande"
+        message="Êtes-vous sûr de vouloir annuler cette demande de congé ?"
+        confirmLabel="Oui, annuler"
+        cancelLabel="Non, garder"
+        onConfirm={handleConfirmCancelConfirmed}
+        onClose={() => setConfirmCancelOpen(false)}
+      />
 
       {/* Edit Modal */}
       <Modal

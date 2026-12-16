@@ -90,6 +90,27 @@ export class AdminRepository {
     return Number(result.changes);
   }
 
+  async findHolidayById(holidayId: number): Promise<HolidayItem | null> {
+    const row = (await this.db
+      .prepare('SELECT id, holiday_date AS holidayDate, label FROM holidays WHERE id = ?')
+      .get([holidayId])) as { id: number; holidayDate: string; label: string } | undefined;
+    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label } : null;
+  }
+
+  async findHolidayByDate(holidayDate: string): Promise<HolidayItem | null> {
+    const row = (await this.db
+      .prepare('SELECT id, holiday_date AS holidayDate, label FROM holidays WHERE holiday_date = ?')
+      .get([holidayDate])) as { id: number; holidayDate: string; label: string } | undefined;
+    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label } : null;
+  }
+
+  async updateHoliday(holidayId: number, holidayDate: string, label: string): Promise<HolidayItem> {
+    await this.db
+      .prepare('UPDATE holidays SET holiday_date = ?, label = ? WHERE id = ?')
+      .run([holidayDate, label, holidayId]);
+    return { id: holidayId, holidayDate, label };
+  }
+
   async listTeams(): Promise<TeamItem[]> {
     const rows = (await this.db
       .prepare(`

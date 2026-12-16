@@ -7,8 +7,10 @@ import { BalanceRepository } from '../repositories/balance-repository';
 import { ConflictError, NotFoundError, ValidationError } from '../shared/errors';
 import type {
   AppConfigItem,
+  ApprovalWorkflowConfigItem,
   AuditLogItem,
   HolidayItem,
+  ManualBalanceAdjustmentItem,
   PaginatedResult,
   RoleCode,
   TeamItem,
@@ -91,6 +93,33 @@ export class AdminService {
       details: `Suppression jour férié #${holidayId}`,
       createdAtUtc: new Date().toISOString(),
     });
+  }
+
+  async updateHoliday(
+    actor: UserProfile,
+    holidayId: number,
+    holidayDate: string,
+    label: string,
+  ): Promise<HolidayItem> {
+    const existing = await this.adminRepo.findHolidayById(holidayId);
+    if (!existing) {
+      throw new NotFoundError('Jour férié introuvable.');
+    }
+    const dateConflict = await this.adminRepo.findHolidayByDate(holidayDate);
+    if (dateConflict && dateConflict.id !== holidayId) {
+      throw new ConflictError('Un jour férié existe déjà à cette date.');
+    }
+    const updated = await this.adminRepo.updateHoliday(holidayId, holidayDate, label);
+    await this.adminRepo.insertAuditLog({
+      actorUserId: actor.id,
+      actorMatricule: actor.matricule,
+      action: 'holiday_updated',
+      targetType: 'holiday',
+      targetId: String(holidayId),
+      details: `${holidayDate} : ${label}`,
+      createdAtUtc: new Date().toISOString(),
+    });
+    return updated;
   }
 
   async listTeams(): Promise<TeamItem[]> {
@@ -335,6 +364,85 @@ export class AdminService {
       timeZone: updated.timeZone,
       isActive: updated.isActive,
       createdAtUtc: updated.createdAtUtc,
+    };
+  }
+
+  async resetUserPassword(
+    actor: UserProfile,
+    targetUserId: number,
+    newPassword: string,
+  ): Promise<{ userId: number; matricule: string }> {
+    if (targetUserId === actor.id) {
+      throw new ValidationError('Un administrateur ne peut pas réinitialiser son propre mot de passe ici.');
+    }
+
+    const target = await this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new NotFoundError('Utilisateur cible introuvable.');
+    }
+
+    const nowUtc = new Date().toISOString();
+    const passwordHash = hashPassword(newPassword);
+
+    await this.authRepo.updatePasswordHash(targetUserId, passwordHash);
+    await this.authRepo.deleteAllSessionsForUser(targetUserId);
+    await this.adminRepo.insertAuditLog({
+      actorUserId: actor.id,
+      actorMatricule: actor.matricule,
+      action: 'user_password_reset',
+      targetType: 'user',
+      targetId: String(targetUserId),
+      details: `Réinitialisation mot de passe pour ${target.matricule}`,
+      createdAtUtc: nowUtc,
+    });
+
+    return { userId: targetUserId, matricule: target.matricule };
+  }
+
+  async getWorkflowConfig(): Promise<ApprovalWorkflowConfigItem[]> {
+    const rows = (await this.adminRepo['db']
+      .prepare('SELECT config_key AS configKey, config_value AS configValue, updated_at_utc AS updatedAtUtc, updated_by_user_id AS updatedByUserId FROM approval_workflow_config ORDER BY config_key ASC')
+      .all()) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      configKey: String(row.configKey),
+      configValue: String(row.configValue),
+      updatedAtUtc: String(row.updatedAtUtc),
+      updatedByUserId: row.updatedByUserId !== null ? Number(row.updatedByUserId) : null,
+    }));
+  }
+
+  async setWorkflowConfig(
+    actor: UserProfile,
+    configKey: string,
+    configValue: string,
+  ): Promise<ApprovalWorkflowConfigItem> {
+    const nowUtc = new Date().toISOString();
+    await this.adminRepo['db']
+      .prepare(`
+        INSERT INTO approval_workflow_config (config_key, config_value, updated_at_utc, updated_by_user_id)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          config_value = VALUES(config_value),
+          updated_at_utc = VALUES(updated_at_utc),
+          updated_by_user_id = VALUES(updated_by_user_id)
+      `)
+      .run([configKey, configValue, nowUtc, actor.id]);
+
+    await this.adminRepo.insertAuditLog({
+      actorUserId: actor.id,
+      actorMatricule: actor.matricule,
+      action: 'approval_workflow_config_updated',
+      targetType: 'app_config',
+      targetId: configKey,
+      details: `Configuration ${configKey} = ${configValue}`,
+      createdAtUtc: nowUtc,
+    });
+
+    return {
+      configKey,
+      configValue,
+      updatedAtUtc: nowUtc,
+      updatedByUserId: actor.id,
     };
   }
 }

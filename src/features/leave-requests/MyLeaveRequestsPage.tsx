@@ -2,16 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NavTab } from '../../app/navigation';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { HolidayItem, LeaveRequestItem, PaginatedResult } from '../../shared/types';
+import type {
+  HolidayItem,
+  LeaveRequestItem,
+  PaginatedResult,
+} from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { buildMonthFilterOptions, formatIsoDateLabel } from '../../shared/working-days';
 import { useAuth } from '../auth/AuthContext';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { BalanceOverview } from '../balances/BalanceOverview';
 import { DashboardBentoCards } from './components/DashboardBentoCards';
 import { LeaveRequestForm } from './LeaveRequestForm';
+
+interface BalanceByTypeItem {
+  leaveTypeId: number;
+  leaveTypeCode: string;
+  leaveTypeLabel: string;
+  availableDays: number;
+}
 
 interface MyLeaveRequestsPageProps {
   onNavigate?: (tab: NavTab) => void;
@@ -27,10 +39,14 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [holidaysLoading, setHolidaysLoading] = useState<boolean>(false);
   const [monthlyAccrualDays, setMonthlyAccrualDays] = useState<number>(2);
+  const [balanceByType, setBalanceByType] = useState<BalanceByTypeItem[]>([]);
+  const [balanceByTypeLoading, setBalanceByTypeLoading] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<number>(0);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState<boolean>(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const requestsAbortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
   const holidaysAbortRef = useRef<AbortController | null>(null);
@@ -136,6 +152,24 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     };
   }, [loadHolidays, refreshToken]);
 
+  const loadBalanceByType = useCallback(async () => {
+    setBalanceByTypeLoading(true);
+    try {
+      const res = await apiRequest<{ items: BalanceByTypeItem[] }>(
+        '/balances/me/by-type',
+      );
+      setBalanceByType(res.items);
+    } catch {
+      // Silently ignore balance-by-type failures; dashboard remains functional
+    } finally {
+      setBalanceByTypeLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBalanceByType();
+  }, [loadBalanceByType, refreshToken]);
+
   const handleCancel = async (requestId: number) => {
     setError(null);
     setFeedback(null);
@@ -154,6 +188,18 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
     }
+  };
+
+  const handleConfirmCancel = (requestId: number) => {
+    setConfirmCancelId(requestId);
+    setConfirmCancelOpen(true);
+  };
+
+  const handleConfirmCancelConfirmed = async () => {
+    if (confirmCancelId === null) return;
+    setConfirmCancelOpen(false);
+    setConfirmCancelId(null);
+    await handleCancel(confirmCancelId);
   };
 
   const approvedDays = useMemo(
@@ -248,7 +294,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void handleCancel(row.id)}
+            onClick={() => handleConfirmCancel(row.id)}
             aria-label={`Annuler la demande du ${formatIsoDateLabel(row.startDate)}`}
           >
             {messages.leaveRequests.cancelAction}
@@ -268,6 +314,47 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         pendingDays={pendingDays}
         onStartNewRequest={() => scrollToId('nouvelle-demande', 'leave-start-date')}
       />
+
+      {/* Solde par type de congé */}
+      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            Solde par type de congé
+          </h2>
+        </div>
+        {balanceByTypeLoading ? (
+          <div className="flex items-center justify-center py-8 text-[var(--text-secondary)] text-sm">
+            Chargement…
+          </div>
+        ) : balanceByType.length === 0 ? (
+          <div className="flex items-center justify-center py-8 text-[var(--text-secondary)] text-sm">
+            Aucune donnée de solde disponible.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {balanceByType.map((bt) => (
+              <div
+                key={bt.leaveTypeId}
+                className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
+              >
+                <div className="flex flex-col">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {bt.leaveTypeLabel}
+                  </span>
+                  <span className="text-sm font-medium text-[var(--text-primary)]">
+                    {bt.availableDays} j
+                  </span>
+                </div>
+                <div className="w-8 h-8 rounded-full bg-[#141517]/10 flex items-center justify-center">
+                  <span className="text-[10px] font-bold text-[#141517]">
+                    {bt.availableDays > 0 ? '+' : '-'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Mes derniers congés + Prochains jours fériés */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -383,6 +470,17 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       </section>
 
       <BalanceOverview refreshToken={refreshToken} />
+
+      {/* Confirm Cancel Modal */}
+      <ConfirmActionModal
+        open={confirmCancelOpen}
+        title="Annuler la demande"
+        message="Êtes-vous sûr de vouloir annuler cette demande de congé ?"
+        confirmLabel="Oui, annuler"
+        cancelLabel="Non, garder"
+        onConfirm={handleConfirmCancelConfirmed}
+        onClose={() => setConfirmCancelOpen(false)}
+      />
     </div>
   );
 }

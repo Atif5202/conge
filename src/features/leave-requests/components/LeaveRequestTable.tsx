@@ -14,6 +14,7 @@ interface LeaveRequestTableProps {
   onView?: (requestId: number) => void;
   onEdit?: (requestId: number) => void;
   onCancel?: (requestId: number) => void;
+  onConfirmCancel?: (requestId: number) => void;
   onApprove?: (requestId: number) => void;
   onReject?: (requestId: number) => void;
   page?: number;
@@ -30,6 +31,7 @@ export function LeaveRequestTable({
   onView,
   onEdit,
   onCancel,
+  onConfirmCancel,
   onApprove,
   onReject,
   page = 1,
@@ -126,7 +128,13 @@ export function LeaveRequestTable({
               {(row.status === 'pending' || row.status === 'approved') && (
                 <button
                   type="button"
-                  onClick={() => onCancel(row.id)}
+                  onClick={() => {
+                    if (onConfirmCancel) {
+                      onConfirmCancel(row.id);
+                    } else if (onCancel) {
+                      onCancel(row.id);
+                    }
+                  }}
                   className="text-xs text-[var(--status-error)] hover:opacity-80"
                 >
                   {messages.leaveRequests.cancelActionLabel}

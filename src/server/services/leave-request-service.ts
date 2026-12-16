@@ -40,6 +40,31 @@ export class LeaveRequestService {
     return this.leaveRepo.listLeaveTypes();
   }
 
+  async listAllLeaveTypes(): Promise<LeaveTypeItem[]> {
+    return this.leaveRepo.listAllLeaveTypes();
+  }
+
+  async createLeaveType(input: {
+    code: string;
+    label: string;
+    isActive: boolean;
+    isSystem: boolean;
+  }): Promise<LeaveTypeItem> {
+    return this.leaveRepo.createLeaveType(input);
+  }
+
+  async updateLeaveType(leaveTypeId: number, input: {
+    label?: string;
+    isActive?: boolean;
+    isSystem?: boolean;
+  }): Promise<LeaveTypeItem> {
+    return this.leaveRepo.updateLeaveType(leaveTypeId, input);
+  }
+
+  async deleteLeaveType(leaveTypeId: number): Promise<void> {
+    return this.leaveRepo.deleteLeaveType(leaveTypeId);
+  }
+
   async listUserRequests(input: {
     userId: number;
     month?: string;
@@ -539,5 +564,73 @@ export class LeaveRequestService {
     }
     void remainingBalance;
     return updated;
+  }
+
+  async exportUserRequestsCsv(input: {
+    userId: number;
+    month?: string;
+    status?: LeaveStatus;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<string> {
+    const sanitizeCsvCell = (raw: string | number | null | undefined): string => {
+      const text = raw === null || raw === undefined ? '' : String(raw);
+      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+
+    const rows: LeaveRequestItem[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const batch = await this.leaveRepo.listRequests({
+        userId: input.userId,
+        month: input.month,
+        status: input.status,
+        search: input.search,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        page,
+        pageSize: 100,
+      });
+      rows.push(...batch.items);
+      totalPages = batch.totalPages;
+      page += 1;
+    } while (page <= totalPages && page <= 50);
+
+    const header = [
+      'ID',
+      'Matricule',
+      'Agent',
+      'Type',
+      'Date debut',
+      'Date fin',
+      'Demi journee',
+      'Jours ouvres',
+      'Statut',
+      'Motif',
+      'Date creation UTC',
+    ].join(';');
+
+    const lines = rows.map((row) =>
+      [
+        row.id,
+        row.matricule,
+        row.agentName,
+        row.leaveTypeLabel,
+        row.startDate,
+        row.endDate,
+        row.halfDay,
+        row.workingDays,
+        row.status,
+        row.reason,
+        row.createdAtUtc,
+      ]
+        .map(sanitizeCsvCell)
+        .join(';'),
+    );
+
+    return `\uFEFF${[header, ...lines].join('\r\n')}`;
   }
 }

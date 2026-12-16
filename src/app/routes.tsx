@@ -46,6 +46,16 @@ const SuperAdminPage = lazy(() =>
     default: m.SuperAdminPage,
   })),
 );
+const ProfilePage = lazy(() =>
+  import('../features/auth/ProfilePage').then((m) => ({
+    default: m.ProfilePage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import('../features/auth/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
+  })),
+);
 
 function TabFallback() {
   return (
@@ -181,6 +191,14 @@ function AppShellWithRoutes() {
                 <SuperAdminPage />
               </RequireRole>
             }
+          />
+          <Route
+            path="/profil"
+            element={<RequireAuth><ProfilePage /></RequireAuth>}
+          />
+          <Route
+            path="/notifications"
+            element={<RequireAuth><NotificationsPage /></RequireAuth>}
           />
           <Route path="/" element={<Navigate to="/espace-personnel" replace />} />
           <Route path="*" element={<Navigate to="/espace-personnel" replace />} />

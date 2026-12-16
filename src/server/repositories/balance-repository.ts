@@ -302,4 +302,113 @@ export class BalanceRepository {
 
     return { items, total, page: filter.page, pageSize: filter.pageSize, totalPages };
   }
+
+  async getBalanceByLeaveTypeForUser(userId: number): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
+    const rows = (await this.db
+      .prepare(`
+        SELECT
+          lt.id AS leaveTypeId,
+          lt.code AS leaveTypeCode,
+          lt.label AS leaveTypeLabel,
+          COALESCE(ltb.available_days, 0) AS availableDays
+        FROM leave_types lt
+        LEFT JOIN leave_type_balances ltb ON ltb.user_id = ? AND ltb.leave_type_id = lt.id
+        WHERE lt.is_active = 1
+        ORDER BY lt.id ASC
+      `)
+      .all([userId])) as Array<Record<string, unknown>>;
+
+    return rows.map((row) => ({
+      leaveTypeId: Number(row.leaveTypeId),
+      leaveTypeCode: String(row.leaveTypeCode),
+      leaveTypeLabel: String(row.leaveTypeLabel),
+      availableDays: Number(row.availableDays),
+    }));
+  }
+
+  async setBalanceByLeaveTypeForUser(userId: number, leaveTypeId: number, availableDays: number, updatedAtUtc: string): Promise<void> {
+    await this.db
+      .prepare(`
+        INSERT INTO leave_type_balances (user_id, leave_type_id, available_days, updated_at_utc)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          available_days = VALUES(available_days),
+          updated_at_utc = VALUES(updated_at_utc)
+      `)
+      .run([userId, leaveTypeId, availableDays, updatedAtUtc]);
+  }
+
+  async createManualAdjustment(input: {
+    userId: number;
+    adjustedByUserId: number;
+    daysDelta: number;
+    balanceAfter: number;
+    reason: string;
+    createdAtUtc: string;
+  }): Promise<number> {
+    const result = await this.db
+      .prepare(`
+        INSERT INTO manual_balance_adjustments (user_id, adjusted_by_user_id, days_delta, balance_after, reason, created_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .run([input.userId, input.adjustedByUserId, input.daysDelta, input.balanceAfter, input.reason, input.createdAtUtc]);
+    return Number(result.lastInsertRowid);
+  }
+
+  async listManualAdjustments(filter: {
+    userId?: number;
+    page: number;
+    pageSize: number;
+  }): Promise<PaginatedResult<any>> {
+    const conditions: string[] = ['1 = 1'];
+    const params: Array<string | number> = [];
+    if (filter.userId !== undefined) {
+      conditions.push('mba.user_id = ?');
+      params.push(filter.userId);
+    }
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    const totalRow = (await this.db
+      .prepare(`SELECT COUNT(*) AS count FROM manual_balance_adjustments mba ${whereClause}`)
+      .get(params)) as { count: number };
+    const total = Number(totalRow.count);
+    const totalPages = Math.max(1, Math.ceil(total / filter.pageSize));
+    const offset = (filter.page - 1) * filter.pageSize;
+    const rows = (await this.db
+      .prepare(`
+        SELECT
+          mba.id,
+          mba.user_id AS userId,
+          u.matricule,
+          u.first_name || ' ' || u.last_name AS agentName,
+          mba.adjusted_by_user_id AS adjustedByUserId,
+          adj.matricule AS adjustedByMatricule,
+          mba.days_delta AS daysDelta,
+          mba.balance_after AS balanceAfter,
+          mba.reason,
+          mba.created_at_utc AS createdAtUtc
+        FROM manual_balance_adjustments mba
+        INNER JOIN users u ON u.id = mba.user_id
+        LEFT JOIN users adj ON adj.id = mba.adjusted_by_user_id
+        ${whereClause}
+        ORDER BY mba.id DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all([...params, filter.pageSize, offset])) as Array<Record<string, unknown>>;
+    return {
+      items: rows.map((row) => ({
+        id: Number(row.id),
+        userId: Number(row.userId),
+        adjustedByUserId: Number(row.adjustedByUserId),
+        adjustedByMatricule: row.adjustedByMatricule !== null ? String(row.adjustedByMatricule) : null,
+        daysDelta: Number(row.daysDelta),
+        balanceAfter: Number(row.balanceAfter),
+        reason: String(row.reason),
+        createdAtUtc: String(row.createdAtUtc),
+      })),
+      total,
+      page: filter.page,
+      pageSize: filter.pageSize,
+      totalPages,
+    };
+  }
 }

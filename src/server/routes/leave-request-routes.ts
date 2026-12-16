@@ -168,5 +168,42 @@ export function createLeaveRequestRouter(
     }
   });
 
+  router.get('/export', requireAuth, async (req, res, next) => {
+    try {
+      const { page, pageSize, month } = parsePaginationParams(req.query as Record<string, unknown>);
+      const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const status =
+        rawStatus === 'pending' ||
+        rawStatus === 'approved' ||
+        rawStatus === 'rejected' ||
+        rawStatus === 'cancelled'
+          ? (rawStatus as LeaveStatus)
+          : undefined;
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      const startDate =
+        typeof req.query.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.startDate)
+          ? req.query.startDate
+          : undefined;
+      const endDate =
+        typeof req.query.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.endDate)
+          ? req.query.endDate
+          : undefined;
+
+      const csv = await leaveRequestService.exportUserRequestsCsv({
+        userId: (req as AuthenticatedRequest).user!.id,
+        month,
+        status,
+        search,
+        startDate,
+        endDate,
+      });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="mes-demandes-conges.csv"');
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   return router;
 }

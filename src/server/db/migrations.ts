@@ -202,6 +202,65 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE leave_types ADD COLUMN is_system TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active;
     `,
   },
+  {
+    version: 5,
+    name: 'notifications_read_flag',
+    sql: `
+      ALTER TABLE notifications ADD COLUMN read_at_utc VARCHAR(64) NULL AFTER processed_at_utc;
+    `,
+  },
+  {
+    version: 6,
+    name: 'leave_type_balances_table',
+    sql: `
+      CREATE TABLE IF NOT EXISTS leave_type_balances (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        leave_type_id INT UNSIGNED NOT NULL,
+        available_days DECIMAL(10,2) NOT NULL DEFAULT 0,
+        updated_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (leave_type_id) REFERENCES leave_types(id) ON DELETE CASCADE,
+        UNIQUE KEY uk_user_leave_type (user_id, leave_type_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+      CREATE INDEX idx_leave_type_balances_user ON leave_type_balances(user_id);
+    `,
+  },
+  {
+    version: 7,
+    name: 'manual_balance_adjustments_table',
+    sql: `
+      CREATE TABLE IF NOT EXISTS manual_balance_adjustments (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        adjusted_by_user_id INT UNSIGNED NOT NULL,
+        days_delta DECIMAL(10,2) NOT NULL,
+        balance_after DECIMAL(10,2) NOT NULL,
+        reason VARCHAR(512) NOT NULL,
+        created_at_utc VARCHAR(64) NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (adjusted_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+      CREATE INDEX idx_manual_balance_adjustments_user ON manual_balance_adjustments(user_id);
+      CREATE INDEX idx_manual_balance_adjustments_created ON manual_balance_adjustments(created_at_utc);
+    `,
+  },
+  {
+    version: 8,
+    name: 'approval_workflow_config_table',
+    sql: `
+      CREATE TABLE IF NOT EXISTS approval_workflow_config (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        config_key VARCHAR(128) NOT NULL UNIQUE,
+        config_value TEXT NOT NULL,
+        updated_at_utc VARCHAR(64) NOT NULL,
+        updated_by_user_id INT UNSIGNED NULL,
+        FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `,
+  },
 ];
 
 export async function runMigrations(db: Database): Promise<{ initialized: boolean }> {

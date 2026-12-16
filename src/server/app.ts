@@ -151,7 +151,7 @@ export function createApiApp(
     res.json(buildOpenApiSpec());
   });
 
-  app.use('/api/auth', createAuthRouter(authService, requireAuth, authRateLimiter));
+  app.use('/api/auth', createAuthRouter(authService, requireAuth, authRateLimiter, notificationService));
   app.use('/api/balances', createBalanceRouter(balanceService, requireAuth));
   app.use('/api/leave-requests', createLeaveRequestRouter(leaveRequestService, requireAuth));
   app.use('/api/approvals', createApprovalRouter(leaveRequestService, balanceService, requireAuth));

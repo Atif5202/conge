@@ -115,6 +115,78 @@ export class LeaveRequestRepository {
     };
   }
 
+  async createLeaveType(input: {
+    code: string;
+    label: string;
+    isActive: boolean;
+    isSystem: boolean;
+  }): Promise<LeaveTypeItem> {
+    const result = await this.db
+      .prepare(`INSERT INTO leave_types (code, label, is_active, is_system) VALUES (?, ?, ?, ?)`)
+      .run([input.code, input.label, input.isActive ? 1 : 0, input.isSystem ? 1 : 0]);
+    const id = Number(result.lastInsertRowid);
+    return this.findLeaveTypeById(id) as Promise<LeaveTypeItem>;
+  }
+
+  async updateLeaveType(leaveTypeId: number, input: {
+    label?: string;
+    isActive?: boolean;
+    isSystem?: boolean;
+  }): Promise<LeaveTypeItem> {
+    const updates: string[] = [];
+    const params: Array<string | number> = [];
+    if (input.label !== undefined) {
+      updates.push('label = ?');
+      params.push(input.label);
+    }
+    if (input.isActive !== undefined) {
+      updates.push('is_active = ?');
+      params.push(input.isActive ? 1 : 0);
+    }
+    if (input.isSystem !== undefined) {
+      updates.push('is_system = ?');
+      params.push(input.isSystem ? 1 : 0);
+    }
+    if (updates.length === 0) {
+      throw new Error('No fields to update');
+    }
+    await this.db.prepare(`UPDATE leave_types SET ${updates.join(', ')} WHERE id = ?`)
+      .run([...params, leaveTypeId]);
+    return this.findLeaveTypeById(leaveTypeId) as Promise<LeaveTypeItem>;
+  }
+
+  async deleteLeaveType(leaveTypeId: number): Promise<void> {
+    const leaveType = await this.findLeaveTypeById(leaveTypeId);
+    if (!leaveType) {
+      throw new Error('Leave type not found');
+    }
+    if (leaveType.isSystem) {
+      throw new Error('Cannot delete system leave type');
+    }
+    // Check if any requests use this type
+    const usage = await this.db
+      .prepare('SELECT COUNT(*) AS count FROM leave_requests WHERE leave_type_id = ?')
+      .get([leaveTypeId]) as { count: number };
+    if (Number(usage.count) > 0) {
+      throw new Error('Cannot delete leave type in use');
+    }
+    await this.db.prepare('UPDATE leave_types SET is_active = 0 WHERE id = ?')
+      .run([leaveTypeId]);
+  }
+
+  async listAllLeaveTypes(): Promise<LeaveTypeItem[]> {
+    const rows = (await this.db
+      .prepare('SELECT id, code, label, is_active AS isActive, is_system AS isSystem FROM leave_types ORDER BY id ASC')
+      .all()) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      id: Number(row.id),
+      code: String(row.code),
+      label: String(row.label),
+      isActive: Number(row.isActive) === 1,
+      isSystem: Number(row.isSystem) === 1,
+    }));
+  }
+
   async findById(requestId: number): Promise<LeaveRequestItem | null> {
     const row = (await this.db
       .prepare(`${REQUEST_SELECT_SQL} WHERE lr.id = ?`)

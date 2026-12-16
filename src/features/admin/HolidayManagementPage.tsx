@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { getMessages } from '../../shared/i18n';
+import type { HolidayItem } from '../../shared/types';
+import { Alert } from '../../shared/ui/Alert';
+import { Button } from '../../shared/ui/Button';
+import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
+import { Input } from '../../shared/ui/Input';
+import { Modal } from '../../shared/ui/Modal';
+import { useAuth } from '../auth/AuthContext';
+
+interface HolidayManagementPageProps {}
+
+export function HolidayManagementPage({}: HolidayManagementPageProps) {
+  const messages = getMessages('fr');
+
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Create/Edit modal
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+  const [editingHoliday, setEditingHoliday] = useState<HolidayItem | null>(null);
+  const [holidayDate, setHolidayDate] = useState<string>('');
+  const [label, setLabel] = useState<string>('');
+  const [modalLoading, setModalLoading] = useState<boolean>(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadHolidays = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiRequest<{ items: HolidayItem[] }>(
+        '/admin/holidays',
+        { signal: controller.signal },
+      );
+      setHolidays(res.items);
+    } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadHolidays();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadHolidays]);
+
+  const openCreate = () => {
+    setModalMode('create');
+    setEditingHoliday(null);
+    setHolidayDate('');
+    setLabel('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (row: HolidayItem) => {
+    setModalMode('edit');
+    setEditingHoliday(row);
+    setHolidayDate(row.holidayDate);
+    setLabel(row.label);
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    setModalLoading(true);
+    setError(null);
+    try {
+      if (modalMode === 'create') {
+        await apiRequest('/admin/holidays', {
+          method: 'POST',
+          body: JSON.stringify({ holidayDate, label }),
+        });
+        setFeedback(messages.admin.holidayCreated);
+      } else if (editingHoliday) {
+        await apiRequest(`/admin/holidays/${editingHoliday.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ holidayDate, label }),
+        });
+        setFeedback(messages.admin.holidayUpdated);
+      }
+      setModalOpen(false);
+      setEditingHoliday(null);
+      void loadHolidays();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm(messages.common.confirmDelete)) {
+      return;
+    }
+    setError(null);
+    try {
+      await apiRequest(`/admin/holidays/${id}`, { method: 'DELETE' });
+      setFeedback(messages.admin.holidayDeleted);
+      void loadHolidays();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    }
+  };
+
+  const columns: TableColumn<HolidayItem>[] = [
+    {
+      key: 'holidayDate',
+      header: 'Date',
+      render: (row) => (
+        <span className="font-mono-tabular font-medium">{row.holidayDate}</span>
+      ),
+    },
+    {
+      key: 'label',
+      header: 'Libellé',
+      render: (row) => <span>{row.label}</span>,
+    },
+    {
+      key: 'actions',
+      header: messages.common.actions,
+      align: 'right',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openEdit(row)}
+            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
+          >
+            {messages.admin.editHolidayButton}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(row.id)}
+            className="text-xs text-[var(--status-error)] hover:opacity-80 underline underline-offset-2"
+          >
+            {messages.admin.deleteHolidayButton}
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--text-primary)]">
+            {messages.admin.holidaysTitle}
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Gérez les jours fériés exclus du calcul des jours ouvrés.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          onClick={openCreate}
+        >
+          {messages.admin.addHolidayButton}
+        </Button>
+      </div>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
+
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+        <DataTable
+          columns={columns}
+          rows={holidays}
+          rowKey={(row) => row.id}
+          loading={loading}
+          emptyMessage="Aucun jour férié trouvé."
+        />
+      </div>
+
+      {/* Create/Edit Modal */}
+      <Modal
+        open={modalOpen}
+        title={
+          modalMode === 'create'
+            ? messages.admin.addHolidayButton
+            : 'Modifier le jour férié'
+        }
+        onClose={() => setModalOpen(false)}
+      >
+        <form className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Date
+              </label>
+              <Input
+                label=" "
+                type="date"
+                value={holidayDate}
+                onChange={(e) => setHolidayDate(e.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Libellé
+              </label>
+              <Input
+                label=" "
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                className="w-full"
+              />
+            </div>
+          </div>
+          <div className="pt-4 flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setModalOpen(false)}
+              disabled={modalLoading}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={handleSave}
+              disabled={modalLoading || !holidayDate || !label}
+            >
+              {modalLoading ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

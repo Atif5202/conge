@@ -1,9 +1,10 @@
-import { LogOut, Menu, Plus, X } from 'lucide-react';
+import { Bell, LogOut, Menu, Plus, X } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getMessages } from '../shared/i18n';
 import type { UserProfile } from '../shared/types';
 import { Button } from '../shared/ui/Button';
 import type { NavItemConfig, NavTab } from './navigation';
+import { NotificationBell } from '../features/leave-requests/components/NotificationBell';
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   'my-space': '/espace-personnel',
@@ -13,6 +14,20 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   hr: '/rh',
   admin: '/admin',
   'super-admin': '/super-admin',
+  profile: '/profil',
+  notifications: '/notifications',
+};
+
+const pathToTab: Record<string, NavTab> = {
+  '/espace-personnel': 'my-space',
+  '/mes-demandes': 'my-requests',
+  '/calendrier': 'calendar',
+  '/approbations': 'approvals',
+  '/rh': 'hr',
+  '/admin': 'admin',
+  '/super-admin': 'super-admin',
+  '/profil': 'profile',
+  '/notifications': 'notifications',
 };
 
 interface TopHeaderProps {
@@ -93,6 +108,7 @@ export function TopHeader({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <NotificationBell onOpenNotifications={() => navigate('/notifications')} />
             <Button variant="secondary" size="sm" onClick={onLogout}>
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{messages.app.logout}</span>

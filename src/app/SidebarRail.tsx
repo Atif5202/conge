@@ -21,6 +21,8 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   hr: '/rh',
   admin: '/admin',
   'super-admin': '/super-admin',
+  profile: '/profil',
+  notifications: '/notifications',
 };
 
 const PATH_TO_TAB: Record<string, NavTab> = {
@@ -31,6 +33,8 @@ const PATH_TO_TAB: Record<string, NavTab> = {
   '/rh': 'hr',
   '/admin': 'admin',
   '/super-admin': 'super-admin',
+  '/profil': 'profile',
+  '/notifications': 'notifications',
 };
 
 export function SidebarRail({

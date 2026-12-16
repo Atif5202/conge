@@ -43,5 +43,14 @@ export function createBalanceRouter(
     }
   });
 
+  router.get('/me/by-type', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const balances = await balanceService.getBalanceByLeaveTypeForUser(req.user!.id);
+      res.json({ items: balances });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   return router;
 }

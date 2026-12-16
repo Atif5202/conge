@@ -175,3 +175,21 @@ export interface BootstrapAdminInput {
   password: string;
   setupToken?: string;
 }
+
+export interface ManualBalanceAdjustmentItem {
+  id: number;
+  userId: number;
+  adjustedByUserId: number;
+  adjustedByMatricule: string | null;
+  daysDelta: number;
+  balanceAfter: number;
+  reason: string;
+  createdAtUtc: string;
+}
+
+export interface ApprovalWorkflowConfigItem {
+  configKey: string;
+  configValue: string;
+  updatedAtUtc: string;
+  updatedByUserId: number | null;
+}

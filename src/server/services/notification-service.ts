@@ -198,4 +198,94 @@ export class NotificationService {
   ): Promise<PaginatedResult<NotificationLogItem>> {
     return this.repo.listLogs(page, pageSize, status);
   }
+
+  async listUserNotifications(
+    matricule: string,
+    page: number,
+    pageSize: number,
+  ): Promise<PaginatedResult<NotificationLogItem>> {
+    const whereClause = 'WHERE recipient_matricule = ?';
+    const params: Array<string | number> = [matricule];
+    const totalRow = (await this.repo['db']
+      .prepare(`SELECT COUNT(*) AS count FROM notifications ${whereClause}`)
+      .get(params)) as { count: number };
+    const total = Number(totalRow.count);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const offset = (page - 1) * pageSize;
+
+    const rows = (await this.repo['db']
+      .prepare(`
+        SELECT
+          id,
+          recipient_email AS recipientEmail,
+          recipient_matricule AS recipientMatricule,
+          leave_request_id AS leaveRequestId,
+          event_type AS eventType,
+          subject,
+          body_text AS bodyText,
+          status,
+          attempts,
+          error_message AS errorMessage,
+          created_at_utc AS createdAtUtc,
+          processed_at_utc AS processedAtUtc,
+          read_at_utc AS readAtUtc
+        FROM notifications
+        ${whereClause}
+        ORDER BY created_at_utc DESC, id DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all([...params, pageSize, offset])) as Array<Record<string, unknown>>;
+
+    return {
+      items: rows.map((row) => ({
+        id: Number(row.id),
+        recipientEmail: String(row.recipientEmail),
+        recipientMatricule: String(row.recipientMatricule),
+        leaveRequestId: Number(row.leaveRequestId),
+        eventType: String(row.eventType) as 'request_approved' | 'request_rejected',
+        subject: String(row.subject),
+        bodyText: String(row.bodyText),
+        status: String(row.status) as 'queued' | 'sent' | 'failed',
+        attempts: Number(row.attempts),
+        errorMessage: row.errorMessage !== null ? String(row.errorMessage) : null,
+        createdAtUtc: String(row.createdAtUtc),
+        processedAtUtc: row.processedAtUtc !== null ? String(row.processedAtUtc) : null,
+        readAtUtc: row.readAtUtc !== null ? String(row.readAtUtc) : null,
+      })),
+      total,
+      page,
+      pageSize,
+      totalPages,
+    };
+  }
+
+  async markNotificationRead(matricule: string, notificationId: number): Promise<void> {
+    await this.repo['db']
+      .prepare(`
+        UPDATE notifications
+        SET read_at_utc = ?
+        WHERE id = ? AND recipient_matricule = ?
+      `)
+      .run([new Date().toISOString(), notificationId, matricule]);
+  }
+
+  async markAllNotificationsRead(matricule: string): Promise<void> {
+    await this.repo['db']
+      .prepare(`
+        UPDATE notifications
+        SET read_at_utc = COALESCE(read_at_utc, ?)
+        WHERE recipient_matricule = ? AND read_at_utc IS NULL
+      `)
+      .run([new Date().toISOString(), matricule]);
+  }
+
+  async countUnreadNotifications(matricule: string): Promise<number> {
+    const row = (await this.repo['db']
+      .prepare(`
+        SELECT COUNT(*) AS count FROM notifications
+        WHERE recipient_matricule = ? AND read_at_utc IS NULL
+      `)
+      .get([matricule])) as { count: number };
+    return Number(row.count);
+  }
 }

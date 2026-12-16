@@ -1,10 +1,14 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  approvalWorkflowConfigSchema,
   createHolidaySchema,
+  createLeaveTypeSchema,
   createTeamSchema,
   createUserSchema,
+  manualBalanceAdjustmentSchema,
   runAccrualSchema,
   updateConfigSchema,
+  updateLeaveTypeSchema,
   updateTeamSchema,
   updateUserSchema,
 } from '../../shared/schemas';
@@ -169,6 +173,23 @@ export function createAdminRouter(
     }
   });
 
+  router.post('/users/:id/reset-password', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const targetUserId = Number(req.params.id);
+      if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+        throw new ValidationError('Identifiant utilisateur invalide.');
+      }
+      const { newPassword } = req.body;
+      if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+        throw new ValidationError('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      }
+      const updated = await adminService.resetUserPassword(req.user!, targetUserId, newPassword);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/teams', requireAuth, adminOnly, async (_req, res) => {
     res.json({ items: await adminService.listTeams() });
   });
@@ -283,6 +304,104 @@ export function createAdminRouter(
     try {
       const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
       res.json(await adminService.listAuditLogs(page, pageSize));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /* ---------- Leave Types ---------- */
+  router.get('/leave-types', requireAuth, adminOnly, async (_req, res) => {
+    res.json({ items: await leaveRequestService.listAllLeaveTypes() });
+  });
+
+  router.post('/leave-types', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const parsed = createLeaveTypeSchema.parse(req.body);
+      const created = await leaveRequestService.createLeaveType(parsed);
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.patch('/leave-types/:id', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const leaveTypeId = Number(req.params.id);
+      if (!Number.isInteger(leaveTypeId) || leaveTypeId <= 0) {
+        throw new ValidationError('Identifiant de type de congé invalide.');
+      }
+      const parsed = updateLeaveTypeSchema.parse(req.body);
+      const updated = await leaveRequestService.updateLeaveType(leaveTypeId, parsed);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/leave-types/:id', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const leaveTypeId = Number(req.params.id);
+      if (!Number.isInteger(leaveTypeId) || leaveTypeId <= 0) {
+        throw new ValidationError('Identifiant de type de congé invalide.');
+      }
+      await leaveRequestService.deleteLeaveType(leaveTypeId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /* ---------- Manual Balance Adjustment ---------- */
+  router.post('/balances/adjust', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const parsed = manualBalanceAdjustmentSchema.parse(req.body);
+      const result = await balanceService.createManualAdjustment((req as AuthenticatedRequest).user!, parsed);
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/balances/adjustments', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
+      const rawUserId = typeof req.query.userId === 'string' ? Number(req.query.userId) : undefined;
+      const result = await balanceService.listManualAdjustments({
+        userId: rawUserId,
+        page,
+        pageSize,
+      });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /* ---------- Approval Workflow Config ---------- */
+  router.get('/workflow-config', requireAuth, adminOnly, async (_req, res) => {
+    res.json(await adminService.getWorkflowConfig());
+  });
+
+  router.patch('/workflow-config', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const parsed = approvalWorkflowConfigSchema.parse(req.body);
+      const updated = await adminService.setWorkflowConfig((req as AuthenticatedRequest).user!, parsed.configKey, parsed.configValue);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /* ---------- Holiday Edit ---------- */
+  router.patch('/holidays/:id', requireAuth, adminOnly, async (req, res, next) => {
+    try {
+      const holidayId = Number(req.params.id);
+      if (!Number.isInteger(holidayId) || holidayId <= 0) {
+        throw new ValidationError('Identifiant invalide.');
+      }
+      const parsed = createHolidaySchema.parse(req.body);
+      const updated = await adminService.updateHoliday((req as AuthenticatedRequest).user!, holidayId, parsed.holidayDate, parsed.label);
+      res.json(updated);
     } catch (error) {
       next(error);
     }

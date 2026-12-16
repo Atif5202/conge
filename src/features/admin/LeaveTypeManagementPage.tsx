@@ -1,0 +1,314 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { getMessages } from '../../shared/i18n';
+import type { LeaveTypeItem } from '../../shared/types';
+import { Alert } from '../../shared/ui/Alert';
+import { Button } from '../../shared/ui/Button';
+import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
+import { Input } from '../../shared/ui/Input';
+import { Modal } from '../../shared/ui/Modal';
+import { Select } from '../../shared/ui/Select';
+import { useAuth } from '../auth/AuthContext';
+
+interface LeaveTypeManagementPageProps {}
+
+export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
+  const messages = getMessages('fr');
+
+  const [page, setPage] = useState<number>(1);
+  const [pageSize] = useState<number>(10);
+  const [leaveTypes, setLeaveTypes] = useState<LeaveTypeItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Create/Edit modal
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+  const [editingType, setEditingType] = useState<LeaveTypeItem | null>(null);
+  const [code, setCode] = useState<string>('');
+  const [label, setLabel] = useState<string>('');
+  const [isActive, setIsActive] = useState<boolean>(true);
+  const [isSystem, setIsSystem] = useState<boolean>(false);
+  const [modalLoading, setModalLoading] = useState<boolean>(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadTypes = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiRequest<{ items: LeaveTypeItem[] }>(
+        '/admin/leave-types',
+        { signal: controller.signal },
+      );
+      setLeaveTypes(res.items);
+    } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTypes();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadTypes]);
+
+  const openCreate = () => {
+    setModalMode('create');
+    setEditingType(null);
+    setCode('');
+    setLabel('');
+    setIsActive(true);
+    setIsSystem(false);
+    setModalOpen(true);
+  };
+
+  const openEdit = (row: LeaveTypeItem) => {
+    setModalMode('edit');
+    setEditingType(row);
+    setCode(row.code);
+    setLabel(row.label);
+    setIsActive(row.isActive);
+    setIsSystem(row.isSystem);
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    setModalLoading(true);
+    setError(null);
+    try {
+      if (modalMode === 'create') {
+        await apiRequest('/admin/leave-types', {
+          method: 'POST',
+          body: JSON.stringify({ code, label, isActive, isSystem }),
+        });
+        setFeedback(messages.admin.leaveTypeCreated);
+      } else if (editingType) {
+        await apiRequest(`/admin/leave-types/${editingType.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ label, isActive, isSystem }),
+        });
+        setFeedback(messages.admin.leaveTypeUpdated);
+      }
+      setModalOpen(false);
+      setEditingType(null);
+      void loadTypes();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm(messages.common.confirmDelete)) {
+      return;
+    }
+    setError(null);
+    try {
+      await apiRequest(`/admin/leave-types/${id}`, { method: 'DELETE' });
+      setFeedback(messages.admin.leaveTypeDeleted);
+      void loadTypes();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    }
+  };
+
+  const columns: TableColumn<LeaveTypeItem>[] = [
+    {
+      key: 'code',
+      header: messages.admin.leaveTypeCodeLabel,
+      render: (row) => <span className="font-mono-tabular font-medium">{row.code}</span>,
+    },
+    {
+      key: 'label',
+      header: messages.admin.leaveTypeLabelLabel,
+      render: (row) => <span>{row.label}</span>,
+    },
+    {
+      key: 'isActive',
+      header: messages.admin.leaveTypeIsActiveLabel,
+      render: (row) => (
+        <span className="text-xs font-medium">
+          {row.isActive ? 'Oui' : 'Non'}
+        </span>
+      ),
+    },
+    {
+      key: 'isSystem',
+      header: messages.admin.leaveTypeIsSystemLabel,
+      render: (row) => (
+        <span className="text-xs font-medium">
+          {row.isSystem ? 'Oui' : 'Non'}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: messages.common.actions,
+      align: 'right',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openEdit(row)}
+            className="text-xs text-[#141517] hover:text-[#374151] underline underline-offset-2"
+          >
+            {messages.admin.editUserButton}
+          </button>
+          {!row.isSystem && (
+            <button
+              type="button"
+              onClick={() => handleDelete(row.id)}
+              className="text-xs text-[var(--status-error)] hover:opacity-80 underline underline-offset-2"
+            >
+              {messages.common.delete}
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--text-primary)]">
+            {messages.admin.leaveTypesTitle}
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Gérez les types de congé disponibles pour les agents.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          onClick={openCreate}
+        >
+          {messages.admin.createLeaveTypeButton}
+        </Button>
+      </div>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
+
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+        <DataTable
+          columns={columns}
+          rows={leaveTypes}
+          rowKey={(row) => row.id}
+          loading={loading}
+          emptyMessage="Aucun type de congé trouvé."
+        />
+      </div>
+
+      {/* Create/Edit Modal */}
+      <Modal
+        open={modalOpen}
+        title={
+          modalMode === 'create'
+            ? messages.admin.createLeaveTypeButton
+            : 'Modifier le type de congé'
+        }
+        onClose={() => setModalOpen(false)}
+      >
+        <form className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                {messages.admin.leaveTypeCodeLabel}
+              </label>
+              <Input
+                label=" "
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="CP"
+                disabled={modalMode === 'edit'}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                {messages.admin.leaveTypeLabelLabel}
+              </label>
+              <Input
+                label=" "
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                {messages.admin.leaveTypeIsActiveLabel}
+              </label>
+                <Select
+                  label=" "
+                  value={isActive ? 'true' : 'false'}
+                  options={[
+                    { value: 'true', label: 'Oui' },
+                    { value: 'false', label: 'Non' },
+                  ]}
+                  onChange={(e) => setIsActive(e.target.value === 'true')}
+                  className="w-full"
+                />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                {messages.admin.leaveTypeIsSystemLabel}
+              </label>
+                <Select
+                  label=" "
+                  value={isSystem ? 'true' : 'false'}
+                  options={[
+                    { value: 'true', label: 'Oui' },
+                    { value: 'false', label: 'Non' },
+                  ]}
+                  onChange={(e) => setIsSystem(e.target.value === 'true')}
+                  disabled={modalMode === 'edit'}
+                  className="w-full"
+                />
+            </div>
+          </div>
+          <div className="pt-4 flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setModalOpen(false)}
+              disabled={modalLoading}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={handleSave}
+              disabled={modalLoading || !code || !label}
+            >
+              {modalLoading ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
