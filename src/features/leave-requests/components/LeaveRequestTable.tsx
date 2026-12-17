@@ -135,7 +135,7 @@ export function LeaveRequestTable({
                       onCancel(row.id);
                     }
                   }}
-                  className="text-xs text-[var(--status-error)] hover:opacity-80"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
                 >
                   {messages.leaveRequests.cancelActionLabel}
                 </button>

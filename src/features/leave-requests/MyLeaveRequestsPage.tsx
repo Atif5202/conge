@@ -85,9 +85,10 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
 
     try {
       const [allRes, balRes] = await Promise.all([
-        apiRequest<PaginatedResult<LeaveRequestItem>>('/leave-requests?page=1&pageSize=50', {
-          signal: controller.signal,
-        }),
+        apiRequest<PaginatedResult<LeaveRequestItem>>(
+          '/leave-requests?page=1&pageSize=1000',
+          { signal: controller.signal },
+        ),
         apiRequest<{ availableDays: number; monthlyAccrualDays: number }>(
           '/balances/me?page=1&pageSize=1',
           { signal: controller.signal },

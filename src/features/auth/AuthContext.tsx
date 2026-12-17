@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { apiRequest, setAuthToken } from '../../shared/api/http-client';
+import { apiRequest, setAuthToken, getAuthToken } from '../../shared/api/http-client';
 import type { AuthSessionResponse, UserProfile } from '../../shared/types';
 
 interface AuthContextValue {
@@ -39,6 +39,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Restaurer la session depuis le token persisté (sur refresh de page)
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const data = await apiRequest<{ user: UserProfile; balanceDays: number }>('/auth/me');
+        if (!cancelled) {
+          setUser(data.user);
+          setBalanceDays(data.balanceDays);
+        }
+      } catch {
+        if (!cancelled) {
+          setAuthToken(null);
+          setUser(null);
+          setBalanceDays(0);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiRequest<void>('/auth/logout', { method: 'POST' });
@@ -49,12 +82,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setBalanceDays(0);
     }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      setAuthToken(null);
-    };
   }, []);
 
   return (

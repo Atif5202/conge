@@ -69,22 +69,24 @@ export function SidebarRail({
   };
 
   return (
-    <aside className="hidden lg:flex lg:w-[200px] lg:flex-col lg:items-start lg:justify-between lg:py-6 lg:bg-[var(--bg-rail)] text-white shrink-0 lg:h-screen lg:sticky lg:top-0 lg:overflow-y-auto">
-      <div className="flex flex-col items-start gap-7 w-full px-3 pt-3">
-        <button
-          type="button"
-          onClick={() => {
-            navigate('/espace-personnel');
-            onSelectTab('my-space');
-          }}
-          aria-label={messages.app.name}
-          title={messages.app.name}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl hover:bg-[var(--bg-rail-hover)] transition-colors cursor-pointer"
-        >
-          <BrandMark />
-        </button>
+    <aside className="hidden lg:flex lg:w-[220px] lg:flex-col lg:items-start lg:justify-between lg:bg-[#0f1115] text-white shrink-0 lg:h-screen lg:sticky lg:top-0 lg:overflow-y-auto border-r border-white/10">
+      <div className="flex flex-col items-start gap-8 w-full px-4 pt-6 pb-12">
+        <div className="flex items-center justify-center w-full">
+          <button
+            type="button"
+            onClick={() => {
+              navigate('/espace-personnel');
+              onSelectTab('my-space');
+            }}
+            aria-label={messages.app.name}
+            title={messages.app.name}
+            className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+          >
+            <BrandMark />
+          </button>
+        </div>
 
-        <nav aria-label="Navigation latérale" className="flex flex-col items-start gap-2 w-full px-2">
+        <nav aria-label="Navigation latérale" className="flex flex-col items-start gap-1 w-full px-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -95,10 +97,10 @@ export function SidebarRail({
                 onClick={() => handleTabClick(item.id)}
                 aria-label={item.label}
                 title={item.label}
-                className={`flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors cursor-pointer w-full ${active ? 'bg-[var(--bg-rail-active)] text-white ring-1 ring-white/15' : 'text-[#9ca3af] hover:bg-[var(--bg-rail-hover)] hover:text-white'}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 transition-all duration-150 cursor-pointer w-full ${active ? 'bg-white/5 text-white border border-white/10' : 'text-[#94a3b8] hover:bg-white/5 hover:text-white'}`}
               >
-                <div className="flex h-9 w-9 items-center justify-center shrink-0">
-                  <Icon className="h-[18px] w-[18px]" />
+                <div className={`flex h-8 w-8 items-center justify-center shrink-0 rounded-md ${active ? 'bg-white/10' : 'bg-transparent'}`}>
+                  <Icon className="h-5 w-5" />
                 </div>
                 <span className="text-xs font-medium whitespace-nowrap">{item.label}</span>
               </button>
@@ -107,22 +109,39 @@ export function SidebarRail({
         </nav>
       </div>
 
-      <div className="flex flex-col items-start gap-3 px-3 pb-3">
+      <div className="flex flex-col items-start gap-4 px-4 pb-6">
+        <div className="w-full h-[1px] bg-white/10 my-2" />
         <button
           type="button"
-          onClick={onLogout}
+          onClick={() => {
+            if (!window.confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
+              return;
+            }
+            onLogout();
+          }}
           aria-label={messages.app.logout}
           title={messages.app.logout}
-          className="flex h-10 w-10 items-center justify-center rounded-full text-[#9ca3af] hover:bg-[var(--bg-rail-hover)] hover:text-white transition-colors cursor-pointer"
+          className="flex items-center gap-3 rounded-lg px-3 py-2 transition-all duration-150 cursor-pointer w-full text-[#94a3b8] hover:bg-white/5 hover:text-white"
         >
-          <LogOut className="h-[18px] w-[18px]" />
+          <LogOut className="h-5 w-5 shrink-0" />
+          <span className="text-xs font-medium whitespace-nowrap">{messages.app.logout}</span>
         </button>
 
         <div
           title={`${user.firstName} ${user.lastName} · ${user.matricule}`}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2b2e34] border border-white/15 text-xs font-semibold tracking-tight text-white select-none"
+          className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-default group w-full"
         >
-          {initials}
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1c1f26] border border-white/15 text-[10px] font-semibold tracking-tight text-white select-none">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-xs font-semibold text-white truncate">
+              {user.firstName} {user.lastName}
+            </span>
+            <span className="text-[10px] text-[#64748b] truncate">
+              {user.matricule}
+            </span>
+          </div>
         </div>
       </div>
     </aside>

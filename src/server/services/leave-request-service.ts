@@ -431,6 +431,15 @@ export class LeaveRequestService {
         const currentBalance = await this.balanceRepo.getBalanceForUser(existing.userId);
         const restoredBalance = Number((currentBalance + existing.workingDays).toFixed(2));
         await this.balanceRepo.setBalanceForUser(existing.userId, restoredBalance, nowUtc);
+
+        // Recrédite aussi le solde par type de congé
+        const ltbRow = (await this.db
+          .prepare('SELECT available_days AS availableDays FROM leave_type_balances WHERE user_id = ? AND leave_type_id = ?')
+          .get([existing.userId, existing.leaveTypeId])) as { availableDays: number } | undefined;
+        const currentLtb = ltbRow ? Number(ltbRow.availableDays) : 0;
+        const newLtb = Number((currentLtb + existing.workingDays).toFixed(2));
+        await this.balanceRepo.setBalanceByLeaveTypeForUser(existing.userId, existing.leaveTypeId, newLtb, nowUtc);
+
         await this.balanceRepo.insertTransaction({
           userId: existing.userId,
           leaveRequestId: existing.id,
@@ -511,6 +520,15 @@ export class LeaveRequestService {
         }
         balanceAfter = Number((balanceAfter - existing.workingDays).toFixed(2));
         await this.balanceRepo.setBalanceForUser(existing.userId, balanceAfter, nowUtc);
+
+        // Déduit aussi du solde par type de congé
+        const ltbRow = (await this.db
+          .prepare('SELECT available_days AS availableDays FROM leave_type_balances WHERE user_id = ? AND leave_type_id = ?')
+          .get([existing.userId, existing.leaveTypeId])) as { availableDays: number } | undefined;
+        const currentLtb = ltbRow ? Number(ltbRow.availableDays) : 0;
+        const newLtb = Number((currentLtb - existing.workingDays).toFixed(2));
+        await this.balanceRepo.setBalanceByLeaveTypeForUser(existing.userId, existing.leaveTypeId, newLtb, nowUtc);
+
         await this.balanceRepo.insertTransaction({
           userId: existing.userId,
           leaveRequestId: existing.id,

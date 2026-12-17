@@ -10,13 +10,31 @@ export class ApiRequestError extends Error {
 }
 
 let memoryToken: string | null = null;
+const TOKEN_KEY = 'conge_auth_token';
 
 export function setAuthToken(token: string | null): void {
   memoryToken = token;
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {}
 }
 
 export function getAuthToken(): string | null {
-  return memoryToken;
+  if (memoryToken) {
+    return memoryToken;
+  }
+  try {
+    const stored = localStorage.getItem(TOKEN_KEY);
+    if (stored) {
+      memoryToken = stored;
+      return stored;
+    }
+  } catch {}
+  return null;
 }
 
 export function isAbortError(error: unknown): boolean {

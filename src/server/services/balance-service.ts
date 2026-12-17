@@ -4,6 +4,7 @@ import { runInTransaction } from '../db/connection';
 import { AdminRepository } from '../repositories/admin-repository';
 import { AuthRepository } from '../repositories/auth-repository';
 import { BalanceRepository } from '../repositories/balance-repository';
+import { LeaveRequestRepository } from '../repositories/leave-request-repository';
 import { ValidationError } from '../shared/errors';
 import type { BalanceSummary, BalanceTransactionItem, PaginatedResult, UserProfile } from '../../shared/types';
 import { getCurrentYearMonthUtc } from '../../shared/working-days';
@@ -13,6 +14,7 @@ export class BalanceService {
   private readonly balanceRepo: BalanceRepository;
   private readonly adminRepo: AdminRepository;
   private readonly authRepo: AuthRepository;
+  private readonly leaveRepo: LeaveRequestRepository;
   private readonly config: AppEnvConfig;
 
   constructor(db: Database, config: AppEnvConfig) {
@@ -20,6 +22,7 @@ export class BalanceService {
     this.balanceRepo = new BalanceRepository(db);
     this.adminRepo = new AdminRepository(db);
     this.authRepo = new AuthRepository(db);
+    this.leaveRepo = new LeaveRequestRepository(db);
     this.config = config;
   }
 
@@ -44,6 +47,7 @@ export class BalanceService {
   }> {
     const availableDays = await this.balanceRepo.getBalanceForUser(input.userId);
     const monthlyAccrualDays = await this.getMonthlyAccrualRate();
+    await this.ensureLeaveTypeBalancesForUser(input.userId);
     const transactions = await this.balanceRepo.listTransactions({
       userId: input.userId,
       month: input.month,
@@ -52,6 +56,19 @@ export class BalanceService {
     });
 
     return { availableDays, monthlyAccrualDays, transactions };
+  }
+
+  /** Initialise les soldes par type de congé pour un utilisateur (lazy init). */
+  async ensureLeaveTypeBalancesForUser(userId: number): Promise<void> {
+    const leaveTypes = await this.leaveRepo.listLeaveTypes();
+    const existing = await this.balanceRepo.getBalanceByLeaveTypeForUser(userId);
+    const existingTypeIds = new Set(existing.map((t) => t.leaveTypeId));
+    const nowUtc = new Date().toISOString();
+    for (const lt of leaveTypes) {
+      if (!existingTypeIds.has(lt.id)) {
+        await this.balanceRepo.setBalanceByLeaveTypeForUser(userId, lt.id, 0, nowUtc);
+      }
+    }
   }
 
   async getBalanceByLeaveTypeForUser(userId: number): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {

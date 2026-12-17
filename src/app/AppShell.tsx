@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import { getVisibleNavItems, type NavTab } from './navigation';
 import { SidebarRail } from './SidebarRail';
@@ -11,6 +12,7 @@ import { TopHeader } from './TopHeader';
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, balanceDays, logout } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<NavTab>('my-space');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -32,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const jumpToNewRequest = () => {
+    navigate('/espace-personnel');
     setActiveTab('my-space');
     setMobileMenuOpen(false);
     window.setTimeout(() => {

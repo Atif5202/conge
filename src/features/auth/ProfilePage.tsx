@@ -58,6 +58,9 @@ export function ProfilePage({}: ProfilePageProps) {
   };
 
   const handleLogout = async () => {
+    if (!window.confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
+      return;
+    }
     await logout();
   };
 
