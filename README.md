@@ -70,6 +70,21 @@ docker-compose up -d
 | `MYSQL_*` | Oui | Connexion à la base de données |
 | `SMTP_*` | Non | Pour l'envoi d'emails de notification |
 
+## Hébergement sur Render depuis GitHub
+
+1. Dans Render, créez un **Web Service** et sélectionnez le dépôt `Atif5202/conge`, branche `main`.
+2. Choisissez l'environnement **Docker**, le Dockerfile `./Dockerfile` et laissez le contexte à la racine du dépôt. Le service utilise la commande `CMD` du Dockerfile ; ne configurez pas de commande de démarrage séparée.
+3. Créez d'abord une base **MySQL externe** et renseignez ses paramètres dans les variables d'environnement Render. `docker-compose.yml` sert au développement local ; Render ne démarrera pas son service MySQL avec ce Web Service.
+4. Configurez les variables suivantes dans Render, jamais dans le dépôt :
+   - `NODE_ENV=production`
+   - `APP_URL` et `CORS_ORIGINS` : l'URL HTTPS Render exacte, sans barre oblique finale
+   - `SESSION_SECRET` et `ADMIN_SETUP_TOKEN` : deux valeurs aléatoires distinctes d'au moins 32 caractères
+   - `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` : paramètres de la base MySQL externe
+   - `DEFAULT_MONTHLY_ACCRUAL=2` (facultatif) et les variables `SMTP_*` si l'envoi d'e-mails est configuré
+5. Ne définissez pas `PORT` : Render le fournit. Après le déploiement, vérifiez `https://<votre-service>.onrender.com/api/health`, puis créez le premier super administrateur dans l'écran d'initialisation.
+
+La base MySQL doit accepter les connexions depuis le service Render et être joignable avant le démarrage de l'application. Le système de fichiers du service Render étant éphémère, les pièces jointes enregistrées dans `/app/uploads` ne sont pas garanties après un redéploiement : configurez un stockage persistant ou un stockage objet avant un usage en production.
+
 ## Fonctionnalités
 
 - **Agent** : demander un congé, consulter ses demandes, consulter son solde, voir le calendrier

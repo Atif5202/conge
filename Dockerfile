@@ -13,7 +13,7 @@ RUN npm ci --omit=dev
 FROM base AS build
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN npm ci --include=dev
 COPY . .
 RUN npm run build
 
