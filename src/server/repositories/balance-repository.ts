@@ -3,6 +3,7 @@ import type {
   BalanceSummary,
   BalanceTransactionItem,
   BalanceTransactionType,
+  ManualBalanceAdjustmentItem,
   PaginatedResult,
   RoleCode,
 } from '../../shared/types';
@@ -11,6 +12,9 @@ import { escapeLikePattern } from '../db/connection';
 
 export interface BalanceFilter {
   teamId?: number;
+  teamIds?: number[];
+  organizationId?: number | null;
+  role?: RoleCode;
   matricule?: string;
   page: number;
   pageSize: number;
@@ -19,6 +23,10 @@ export interface BalanceFilter {
 export interface TransactionFilter {
   userId?: number;
   teamId?: number;
+  teamIds?: number[];
+  organizationId?: number | null;
+  role?: RoleCode;
+  includeUserId?: number;
   matricule?: string;
   month?: string;
   page: number;
@@ -39,16 +47,22 @@ export class BalanceRepository {
     return row ? Number(row.availableDays) : 0;
   }
 
+  async getBalanceForUserForUpdate(userId: number): Promise<number> {
+    await this.db.prepare('SELECT id FROM users WHERE id = ? FOR UPDATE').get([userId]);
+    return this.getBalanceForUser(userId);
+  }
+
   async setBalanceForUser(userId: number, availableDays: number, updatedAtUtc: string): Promise<void> {
     await this.db
       .prepare(`
-        INSERT INTO leave_balances (user_id, available_days, updated_at_utc)
-        VALUES (?, ?, ?)
+        INSERT INTO leave_balances (user_id, organization_id, available_days, updated_at_utc)
+        VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?)
         ON DUPLICATE KEY UPDATE
+          organization_id = VALUES(organization_id),
           available_days = VALUES(available_days),
           updated_at_utc = VALUES(updated_at_utc)
       `)
-      .run([userId, availableDays, updatedAtUtc]);
+      .run([userId, userId, availableDays, updatedAtUtc]);
   }
 
   async insertTransaction(input: {
@@ -65,10 +79,11 @@ export class BalanceRepository {
     const result = await this.db
       .prepare(`
         INSERT INTO balance_transactions
-        (user_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (user_id, organization_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
+        VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run([
+        input.userId,
         input.userId,
         input.leaveRequestId,
         input.transactionType,
@@ -138,21 +153,23 @@ export class BalanceRepository {
     }>,
   ): Promise<void> {
     const upsertBalanceStmt = this.db.prepare(`
-      INSERT INTO leave_balances (user_id, available_days, updated_at_utc)
-      VALUES (?, ?, ?)
+      INSERT INTO leave_balances (user_id, organization_id, available_days, updated_at_utc)
+      VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?)
       ON DUPLICATE KEY UPDATE
+        organization_id = VALUES(organization_id),
         available_days = VALUES(available_days),
         updated_at_utc = VALUES(updated_at_utc)
     `);
     const insertTxStmt = this.db.prepare(`
       INSERT INTO balance_transactions
-      (user_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
-      VALUES (?, NULL, 'monthly_credit', ?, ?, ?, ?, ?, ?)
+      (user_id, organization_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
+      VALUES (?, (SELECT organization_id FROM users WHERE id = ?), NULL, 'monthly_credit', ?, ?, ?, ?, ?, ?)
     `);
 
     for (const entry of entries) {
-      await upsertBalanceStmt.run([entry.userId, entry.nextBalance, entry.createdAtUtc]);
+      await upsertBalanceStmt.run([entry.userId, entry.userId, entry.nextBalance, entry.createdAtUtc]);
       await insertTxStmt.run([
+        entry.userId,
         entry.userId,
         entry.rate,
         entry.nextBalance,
@@ -168,9 +185,26 @@ export class BalanceRepository {
     const conditions: string[] = ['u.is_active = 1'];
     const params: Array<string | number> = [];
 
-    if (filter.teamId !== undefined) {
+    if (filter.teamIds !== undefined) {
+      if (filter.teamIds.length === 0) {
+        conditions.push('1 = 0');
+      } else {
+        conditions.push(`u.team_id IN (${filter.teamIds.map(() => '?').join(', ')})`);
+        params.push(...filter.teamIds);
+      }
+    } else if (filter.teamId !== undefined) {
       conditions.push('u.team_id = ?');
       params.push(filter.teamId);
+    }
+
+    if (filter.role !== undefined) {
+      conditions.push('r.code = ?');
+      params.push(filter.role);
+    }
+
+    if (filter.organizationId !== undefined && filter.organizationId !== null) {
+      conditions.push('u.organization_id = ?');
+      params.push(filter.organizationId);
     }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
@@ -180,7 +214,12 @@ export class BalanceRepository {
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
     const totalRow = (await this.db
-      .prepare(`SELECT COUNT(*) AS count FROM users u ${whereClause}`)
+      .prepare(`
+        SELECT COUNT(*) AS count
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        ${whereClause}
+      `)
       .get(params)) as { count: number };
     const total = Number(totalRow.count);
     const totalPages = Math.max(1, Math.ceil(total / filter.pageSize));
@@ -213,6 +252,8 @@ export class BalanceRepository {
       agentName: String(row.agentName),
       teamId: row.teamId !== null ? Number(row.teamId) : null,
       teamName: row.teamName !== null ? String(row.teamName) : null,
+      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
       role: String(row.role) as RoleCode,
       availableDays: Number(row.availableDays),
       updatedAtUtc: String(row.updatedAtUtc),
@@ -230,9 +271,40 @@ export class BalanceRepository {
       params.push(filter.userId);
     }
 
-    if (filter.teamId !== undefined) {
+    if (filter.teamIds !== undefined) {
+      if (filter.teamIds.length === 0) {
+        if (filter.includeUserId === undefined) {
+          conditions.push('1 = 0');
+        } else {
+          conditions.push('u.id = ?');
+          params.push(filter.includeUserId);
+        }
+      } else if (filter.includeUserId !== undefined) {
+        conditions.push(`(u.team_id IN (${filter.teamIds.map(() => '?').join(', ')}) OR u.id = ?)`);
+        params.push(...filter.teamIds, filter.includeUserId);
+      } else {
+        conditions.push(`u.team_id IN (${filter.teamIds.map(() => '?').join(', ')})`);
+        params.push(...filter.teamIds);
+      }
+    } else if (filter.teamId !== undefined) {
       conditions.push('u.team_id = ?');
       params.push(filter.teamId);
+    }
+
+    if (filter.role !== undefined && filter.includeUserId !== undefined) {
+      conditions.push('(r.code = ? OR u.id = ?)');
+      params.push(filter.role, filter.includeUserId);
+    } else if (filter.role !== undefined) {
+      conditions.push('r.code = ?');
+      params.push(filter.role);
+    } else if (filter.includeUserId !== undefined) {
+      conditions.push('u.id = ?');
+      params.push(filter.includeUserId);
+    }
+
+    if (filter.organizationId !== undefined && filter.organizationId !== null) {
+      conditions.push('u.organization_id = ?');
+      params.push(filter.organizationId);
     }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
@@ -254,6 +326,7 @@ export class BalanceRepository {
         SELECT COUNT(*) AS count
         FROM balance_transactions bt
         INNER JOIN users u ON u.id = bt.user_id
+        INNER JOIN roles r ON r.id = u.role_id
         ${whereClause}
       `)
       .get(params)) as { count: number };
@@ -268,6 +341,10 @@ export class BalanceRepository {
           bt.user_id AS userId,
           u.matricule,
           u.first_name || ' ' || u.last_name AS agentName,
+          u.team_id AS teamId,
+          t.name AS teamName,
+          u.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
           bt.leave_request_id AS leaveRequestId,
           bt.transaction_type AS transactionType,
           bt.days_delta AS daysDelta,
@@ -278,6 +355,8 @@ export class BalanceRepository {
           bt.created_at_utc AS createdAtUtc
         FROM balance_transactions bt
         INNER JOIN users u ON u.id = bt.user_id
+        INNER JOIN roles r ON r.id = u.role_id
+        LEFT JOIN teams t ON t.id = u.team_id
         LEFT JOIN users actor ON actor.id = bt.created_by_user_id
         ${whereClause}
         ORDER BY bt.id DESC
@@ -290,6 +369,10 @@ export class BalanceRepository {
       userId: Number(row.userId),
       matricule: String(row.matricule),
       agentName: String(row.agentName),
+      teamId: row.teamId !== null ? Number(row.teamId) : null,
+      teamName: row.teamName !== null ? String(row.teamName) : null,
+      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
       leaveRequestId: row.leaveRequestId !== null ? Number(row.leaveRequestId) : null,
       transactionType: String(row.transactionType) as BalanceTransactionType,
       daysDelta: Number(row.daysDelta),
@@ -301,6 +384,34 @@ export class BalanceRepository {
     }));
 
     return { items, total, page: filter.page, pageSize: filter.pageSize, totalPages };
+  }
+
+  async getTeamAgentBalanceStats(teamIds: number[]): Promise<{
+    totalAgents: number;
+    totalAvailableDays: number;
+  }> {
+    if (teamIds.length === 0) {
+      return { totalAgents: 0, totalAvailableDays: 0 };
+    }
+
+    const row = (await this.db
+      .prepare(`
+        SELECT
+          COUNT(*) AS totalAgents,
+          COALESCE(SUM(COALESCE(lb.available_days, 0)), 0) AS totalAvailableDays
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        LEFT JOIN leave_balances lb ON lb.user_id = u.id
+        WHERE u.is_active = 1
+          AND r.code = 'agent'
+          AND u.team_id IN (${teamIds.map(() => '?').join(', ')})
+      `)
+      .get(teamIds)) as { totalAgents: number; totalAvailableDays: number };
+
+    return {
+      totalAgents: Number(row.totalAgents),
+      totalAvailableDays: Number(row.totalAvailableDays),
+    };
   }
 
   async getBalanceByLeaveTypeForUser(userId: number): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
@@ -329,13 +440,14 @@ export class BalanceRepository {
   async setBalanceByLeaveTypeForUser(userId: number, leaveTypeId: number, availableDays: number, updatedAtUtc: string): Promise<void> {
     await this.db
       .prepare(`
-        INSERT INTO leave_type_balances (user_id, leave_type_id, available_days, updated_at_utc)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO leave_type_balances (user_id, organization_id, leave_type_id, available_days, updated_at_utc)
+        VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?, ?)
         ON DUPLICATE KEY UPDATE
+          organization_id = VALUES(organization_id),
           available_days = VALUES(available_days),
           updated_at_utc = VALUES(updated_at_utc)
       `)
-      .run([userId, leaveTypeId, availableDays, updatedAtUtc]);
+      .run([userId, userId, leaveTypeId, availableDays, updatedAtUtc]);
   }
 
   async createManualAdjustment(input: {
@@ -348,10 +460,10 @@ export class BalanceRepository {
   }): Promise<number> {
     const result = await this.db
       .prepare(`
-        INSERT INTO manual_balance_adjustments (user_id, adjusted_by_user_id, days_delta, balance_after, reason, created_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO manual_balance_adjustments (user_id, organization_id, adjusted_by_user_id, days_delta, balance_after, reason, created_at_utc)
+        VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?, ?, ?, ?)
       `)
-      .run([input.userId, input.adjustedByUserId, input.daysDelta, input.balanceAfter, input.reason, input.createdAtUtc]);
+      .run([input.userId, input.userId, input.adjustedByUserId, input.daysDelta, input.balanceAfter, input.reason, input.createdAtUtc]);
     return Number(result.lastInsertRowid);
   }
 
@@ -359,7 +471,7 @@ export class BalanceRepository {
     userId?: number;
     page: number;
     pageSize: number;
-  }): Promise<PaginatedResult<any>> {
+  }): Promise<PaginatedResult<ManualBalanceAdjustmentItem>> {
     const conditions: string[] = ['1 = 1'];
     const params: Array<string | number> = [];
     if (filter.userId !== undefined) {
@@ -380,6 +492,8 @@ export class BalanceRepository {
           mba.user_id AS userId,
           u.matricule,
           u.first_name || ' ' || u.last_name AS agentName,
+          u.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
           mba.adjusted_by_user_id AS adjustedByUserId,
           adj.matricule AS adjustedByMatricule,
           mba.days_delta AS daysDelta,
@@ -398,6 +512,10 @@ export class BalanceRepository {
       items: rows.map((row) => ({
         id: Number(row.id),
         userId: Number(row.userId),
+        matricule: String(row.matricule),
+        agentName: String(row.agentName),
+        organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+        organizationName: row.organizationName !== null ? String(row.organizationName) : null,
         adjustedByUserId: Number(row.adjustedByUserId),
         adjustedByMatricule: row.adjustedByMatricule !== null ? String(row.adjustedByMatricule) : null,
         daysDelta: Number(row.daysDelta),

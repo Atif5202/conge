@@ -56,7 +56,7 @@ export function AccrualConfigCard({ config, onSuccess, onError }: AccrualConfigC
   };
 
   return (
-    <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-6 space-y-4">
+    <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
       <h3 className="text-sm font-semibold text-[var(--text-primary)]">
         {messages.admin.configTitle}
       </h3>

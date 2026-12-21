@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light;
   --bg-outer: #c5dcd0;
   --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
@@ -15,11 +18,17 @@
   --pastel-pink: #fce7f3;
   --pastel-pink-bar: #fbd0e3;
   --pastel-sand: #f9efe3;
-  --border-hairline: #e7e9ee;
+  --border-hairline: #E5E7EB;
   --border-strong: #d5d9e2;
+  --border-input-normal: #D0D5DD;
+  --border-input-hover: #98A2B3;
+  --border-input-focus: #141517;
+  --border-input-error: #FCA5A5;
+  --placeholder-color: #667085;
   --text-primary: #141517;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
+  --text-secondary: #374151;
+  --text-muted: #4b5563;
+  --text-label: #344054;
   --accent-primary: #141517;
   --accent-primary-hover: #27292d;
   --accent-soft: #eef0fd;
@@ -43,6 +52,50 @@
   --radius-pill: 9999px;
 }
 
+.dark {
+  color-scheme: dark;
+  --bg-outer: #0f1312;
+  --bg-canvas: #171a1d;
+  --bg-surface: #1d2125;
+  --bg-subtle: #23282d;
+  --bg-rail: #0f1113;
+  --bg-rail-hover: #1c2024;
+  --bg-rail-active: #262b31;
+  --pastel-lavender: #23263a;
+  --pastel-lavender-bar: #7f93f0;
+  --pastel-ice: #1d2a33;
+  --pastel-ice-bar: #7fa7bf;
+  --pastel-pink: #33232d;
+  --pastel-pink-bar: #d48fb0;
+  --pastel-sand: #2f2a24;
+  --border-hairline: #2f353b;
+  --border-strong: #3a424a;
+  --border-input-normal: #3a424a;
+  --border-input-hover: #5a6672;
+  --border-input-focus: #e5e7eb;
+  --border-input-error: #7f1d1d;
+  --placeholder-color: #8a949f;
+  --text-primary: #f3f4f6;
+  --text-secondary: #d1d5db;
+  --text-muted: #a8b0ba;
+  --text-label: #d7dce2;
+  --accent-primary: #f3f4f6;
+  --accent-primary-hover: #ffffff;
+  --accent-soft: #23283a;
+  --status-success: #4ade80;
+  --status-success-bg: #16261d;
+  --status-success-border: #1f5132;
+  --status-warning: #fbbf24;
+  --status-warning-bg: #2a2214;
+  --status-warning-border: #5a4514;
+  --status-error: #f87171;
+  --status-error-bg: #2a1717;
+  --status-error-border: #6b2020;
+  --status-neutral: #c5ccd4;
+  --status-neutral-bg: #23282d;
+  --status-neutral-border: #3a424a;
+}
+
 @layer base {
   html,
   body {
@@ -53,18 +106,18 @@
   }
 
   .bg-dot-grid {
-    background-color: #ffffff;
-    background-image: radial-gradient(#e6e8ed 1px, transparent 1px);
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(color-mix(in srgb, var(--border-hairline) 80%, transparent) 1px, transparent 1px);
     background-size: 18px 18px;
   }
 
   .bg-hatched-bar {
     background-image: repeating-linear-gradient(
       -45deg,
-      #f1f3f5,
-      #f1f3f5 5px,
-      #ffffff 5px,
-      #ffffff 10px
+      var(--bg-subtle),
+      var(--bg-subtle) 5px,
+      var(--bg-surface) 5px,
+      var(--bg-surface) 10px
     );
   }
 
@@ -80,6 +133,42 @@
   :focus-visible {
     outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    border-color: var(--border-input-normal);
+  }
+
+  textarea {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  textarea::placeholder,
+  input::placeholder {
+    color: var(--placeholder-color);
+  }
+
+  textarea:hover:not(:disabled),
+  select:hover:not(:disabled),
+  input:hover:not(:disabled) {
+    border-color: var(--border-input-hover);
+  }
+
+  textarea:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    border-color: var(--border-input-focus);
+  }
+
+  textarea:disabled,
+  select:disabled,
+  input:disabled {
+    background-color: var(--bg-subtle);
+    cursor: not-allowed;
   }
 }
 

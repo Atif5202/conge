@@ -2,32 +2,32 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { TeamItem, UserProfile } from '../../shared/types';
-import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
-import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../../shared/ui/Toast';
 
 interface TeamManagementPageProps {}
 
 export function TeamManagementPage({}: TeamManagementPageProps) {
   const messages = getMessages('fr');
+  const { toast } = useToast();
 
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [viewTeam, setViewTeam] = useState<TeamItem | null>(null);
-  // Create/Edit modal
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingTeam, setEditingTeam] = useState<TeamItem | null>(null);
   const [name, setName] = useState<string>('');
   const [managerUserId, setManagerUserId] = useState<number | null>(null);
+  const [memberUserIds, setMemberUserIds] = useState<number[]>([]);
+  const [memberSearch, setMemberSearch] = useState<string>('');
+  const [search, setSearch] = useState<string>('');
   const [modalLoading, setModalLoading] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -38,27 +38,38 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
     abortRef.current = controller;
 
     setLoading(true);
-    setError(null);
     try {
-      const [teamsRes, usersRes] = await Promise.all([
-        apiRequest<{ items: TeamItem[] }>('/admin/teams', { signal: controller.signal }),
-        apiRequest<{ items: UserProfile[] }>('/admin/users?page=1&pageSize=100', {
-          signal: controller.signal,
-        }),
-      ]);
+      const teamsRes = await apiRequest<{ items: TeamItem[] }>('/admin/teams', {
+        signal: controller.signal,
+      });
+      const allUsers: UserProfile[] = [];
+      let page = 1;
+      let totalPages = 1;
+      while (page <= totalPages) {
+        const usersRes = await apiRequest<{
+          items: UserProfile[];
+          totalPages: number;
+        }>(`/admin/users?page=${page}&pageSize=100`, { signal: controller.signal });
+        allUsers.push(...usersRes.items);
+        totalPages = usersRes.totalPages;
+        page += 1;
+      }
       setTeams(teamsRes.items);
-      setUsers(usersRes.items);
+      setUsers(allUsers);
     } catch (err) {
       if (isAbortError(err)) {
         return;
       }
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({
+        type: 'error',
+        message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      });
     } finally {
       if (abortRef.current === controller) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [messages.app.unexpectedError, toast]);
 
   useEffect(() => {
     void loadTeams();
@@ -69,15 +80,37 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
 
   const managerOptions = useMemo(() => {
     return users
-      .filter((u) => u.role === 'manager' || u.role === 'admin')
+      .filter((u) => (u.role === 'manager' || u.role === 'admin') && u.isActive)
       .map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName} (${u.matricule})` }));
   }, [users]);
+
+  const agentOptions = useMemo(() => {
+    return users
+      .filter((u) => u.role === 'agent' && u.isActive)
+      .map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName} (${u.matricule})` }));
+  }, [users]);
+
+  const filteredAgentOptions = useMemo(() => {
+    if (!memberSearch) return agentOptions;
+    const s = memberSearch.toLowerCase();
+    return agentOptions.filter((a) => a.label.toLowerCase().includes(s));
+  }, [agentOptions, memberSearch]);
+
+  const isMemberSelected = (id: number) => memberUserIds.includes(id);
+
+  const toggleMember = (id: number) => {
+    setMemberUserIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
 
   const openCreate = () => {
     setModalMode('create');
     setEditingTeam(null);
     setName('');
     setManagerUserId(null);
+    setMemberUserIds([]);
+    setMemberSearch('');
     setModalOpen(true);
   };
 
@@ -86,31 +119,53 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
     setEditingTeam(row);
     setName(row.name);
     setManagerUserId(row.managerUserId ?? null);
+    setMemberUserIds(
+      users
+        .filter((u) => u.teamId === row.id && u.role === 'agent' && u.isActive)
+        .map((u) => u.id),
+    );
+    setMemberSearch('');
     setModalOpen(true);
   };
 
   const handleSave = async () => {
     setModalLoading(true);
-    setError(null);
     try {
       if (modalMode === 'create') {
-        await apiRequest('/admin/teams', {
+        const res = await apiRequest<{ items: TeamItem[] }>('/admin/teams', {
           method: 'POST',
           body: JSON.stringify({ name, managerUserId }),
         });
-        setFeedback(messages.admin.teamCreated);
+        const newTeam = res.items.find((team) => team.name === name);
+        if (!newTeam) {
+          throw new Error('L’équipe créée est introuvable.');
+        }
+        if (memberUserIds.length > 0) {
+          await apiRequest(`/admin/teams/${newTeam.id}/members`, {
+            method: 'PUT',
+            body: JSON.stringify({ agentUserIds: memberUserIds }),
+          });
+        }
+        toast({ type: 'success', message: messages.admin.teamCreated });
       } else if (editingTeam) {
         await apiRequest(`/admin/teams/${editingTeam.id}`, {
           method: 'PATCH',
           body: JSON.stringify({ name, managerUserId }),
         });
-        setFeedback(messages.admin.teamUpdated);
+        await apiRequest(`/admin/teams/${editingTeam.id}/members`, {
+          method: 'PUT',
+          body: JSON.stringify({ agentUserIds: memberUserIds }),
+        });
+        toast({ type: 'success', message: messages.admin.teamUpdated });
       }
       setModalOpen(false);
       setEditingTeam(null);
       void loadTeams();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({
+        type: 'error',
+        message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      });
     } finally {
       setModalLoading(false);
     }
@@ -120,13 +175,15 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
     if (!window.confirm(messages.common.confirmDelete)) {
       return;
     }
-    setError(null);
     try {
       await apiRequest(`/admin/teams/${id}`, { method: 'DELETE' });
-      setFeedback(messages.admin.teamDeleted);
+      toast({ type: 'success', message: messages.admin.teamDeleted });
       void loadTeams();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({
+        type: 'error',
+        message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      });
     }
   };
 
@@ -140,17 +197,13 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
       key: 'manager',
       header: messages.admin.teamManagerLabel,
       render: (row) => (
-        <span className="text-[var(--text-secondary)]">
-          {row.managerName ?? '—'}
-        </span>
+        <span className="text-[var(--text-secondary)]">{row.managerName ?? '—'}</span>
       ),
     },
     {
       key: 'members',
       header: messages.admin.teamMembersLabel,
-      render: (row) => (
-        <span className="font-mono-tabular text-xs">{row.memberCount}</span>
-      ),
+      render: (row) => <span className="font-mono-tabular text-xs">{row.memberCount}</span>,
     },
     {
       key: 'actions',
@@ -158,13 +211,41 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
       align: 'right',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setViewTeam(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
-          <button type="button" onClick={() => handleDelete(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]">{messages.common.delete}</button>
+          <button
+            type="button"
+            onClick={() => setViewTeam(row)}
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            Voir
+          </button>
+          <button
+            type="button"
+            onClick={() => openEdit(row)}
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            {messages.admin.editUserButton}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(row.id)}
+            className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
+          >
+            {messages.common.delete}
+          </button>
         </div>
       ),
     },
   ];
+
+  const filteredTeams = useMemo(() => {
+    if (!search) return teams;
+    const s = search.toLowerCase();
+    return teams.filter(
+      (t) =>
+        t.name.toLowerCase().includes(s) ||
+        t.managerName?.toLowerCase().includes(s),
+    );
+  }, [teams, search]);
 
   return (
     <div className="space-y-6">
@@ -187,30 +268,62 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
         </Button>
       </div>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
-
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
-        <DataTable
-          columns={columns}
-          rows={teams}
-          rowKey={(row) => row.id}
-          loading={loading}
-          emptyMessage="Aucune équipe trouvée."
+      <div className="flex items-end gap-4">
+        <Input
+          label={messages.admin.searchLabel}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={messages.admin.searchPlaceholder}
+          className="w-full md:w-80"
         />
       </div>
+
+      {loading ? (
+        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+          <div className="flex items-center justify-center py-8 text-[var(--text-secondary)] text-sm">
+            Chargement…
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+          <DataTable
+            columns={columns}
+            rows={filteredTeams}
+            rowKey={(row) => row.id}
+            loading={loading}
+            emptyMessage="Aucune équipe trouvée."
+          />
+        </div>
+      )}
 
       <Modal open={!!viewTeam} title="Détail équipe" onClose={() => setViewTeam(null)}>
         {viewTeam ? (
           <div className="space-y-2 text-sm">
-            <p><span className="text-[var(--text-secondary)]">Nom:</span> <span className="font-medium">{viewTeam.name}</span></p>
-            <p><span className="text-[var(--text-secondary)]">Manager:</span> <span className="font-medium">{viewTeam.managerName ?? '—'}</span></p>
-            <p><span className="text-[var(--text-secondary)]">Membres:</span> <span className="font-medium">{viewTeam.memberCount}</span></p>
+            <p>
+              <span className="text-[var(--text-secondary)]">Nom:</span>{' '}
+              <span className="font-medium">{viewTeam.name}</span>
+            </p>
+            <p>
+              <span className="text-[var(--text-secondary)]">Manager:</span>{' '}
+              <span className="font-medium">{viewTeam.managerName ?? '—'}</span>
+            </p>
+            <p>
+              <span className="text-[var(--text-secondary)]">Membres:</span>{' '}
+              <span className="font-medium">{viewTeam.memberCount}</span>
+            </p>
+            <ul className="list-disc pl-5 text-[var(--text-secondary)]">
+              {users
+                .filter((member) => member.teamId === viewTeam.id && member.role === 'agent' && member.isActive)
+                .map((member) => (
+                  <li key={member.id}>
+                    {member.firstName} {member.lastName} ({member.matricule})
+                  </li>
+                ))}
+            </ul>
           </div>
         ) : null}
       </Modal>
 
-      {/* Create/Edit Modal */}
       <Modal
         open={modalOpen}
         title={
@@ -247,6 +360,42 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
                 }
                 className="w-full"
               />
+            </div>
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                Membres de l'équipe (agents)
+              </label>
+              <div className="flex items-end gap-2">
+                <Input
+                  label=" "
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="Rechercher un agent…"
+                  className="w-full sm:w-80"
+                />
+              </div>
+              <div className="max-h-60 overflow-y-auto border rounded-lg p-2 space-y-1 bg-[var(--bg-subtle)]">
+                {filteredAgentOptions.map((agent) => (
+                  <label
+                    key={agent.value}
+                    className="flex items-center gap-2 text-sm cursor-pointer select-none hover:bg-[var(--bg-surface)]/50 rounded p-1"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isMemberSelected(agent.value)}
+                      onChange={() => toggleMember(agent.value)}
+                      className="rounded text-[var(--accent-primary)] focus:ring-0"
+                    />
+                    <span>{agent.label}</span>
+                  </label>
+                ))}
+                {filteredAgentOptions.length === 0 && (
+                  <p className="text-xs text-[var(--text-secondary)]">Aucun agent disponible.</p>
+                )}
+              </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                {memberUserIds.length} agent(s) sélectionné(s)
+              </p>
             </div>
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">

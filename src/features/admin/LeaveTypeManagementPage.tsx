@@ -114,13 +114,14 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(messages.common.confirmDelete)) {
+  const handleDelete = async (leaveType: LeaveTypeItem) => {
+    if (!window.confirm(`${messages.common.confirmDelete}\n\n${leaveType.code} — ${leaveType.label}`)) {
       return;
     }
     setError(null);
+    setFeedback(null);
     try {
-      await apiRequest(`/admin/leave-types/${id}`, { method: 'DELETE' });
+      await apiRequest(`/admin/leave-types/${leaveType.id}`, { method: 'DELETE' });
       setFeedback(messages.admin.leaveTypeDeleted);
       void loadTypes();
     } catch (err) {
@@ -163,10 +164,17 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
       align: 'right',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setViewType(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
-          {!row.isSystem && (
-            <button type="button" onClick={() => handleDelete(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]">{messages.common.delete}</button>
+          <button type="button" onClick={() => setViewType(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
+          {!row.isSystem && row.isActive && (
+            <button
+              type="button"
+              onClick={() => handleDelete(row)}
+              aria-label={`Supprimer le type de congé ${row.label}`}
+              className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
+            >
+              {messages.common.delete}
+            </button>
           )}
         </div>
       ),
@@ -197,7 +205,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={leaveTypes}

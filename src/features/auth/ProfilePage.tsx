@@ -58,7 +58,7 @@ export function ProfilePage({}: ProfilePageProps) {
   };
 
   const handleLogout = async () => {
-    if (!window.confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
+    if (!window.confirm(messages.auth.confirmLogout)) {
       return;
     }
     await logout();
@@ -85,48 +85,48 @@ export function ProfilePage({}: ProfilePageProps) {
       {success ? <Alert tone="success">{success}</Alert> : null}
 
       {/* Informations du profil */}
-      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-6">
+      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
         <h2 className="text-base font-semibold text-[var(--text-primary)] mb-4">
           Informations personnelles
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Matricule</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">Matricule</label>
             <p className="text-sm font-mono-tabular text-[var(--text-primary)]">
               {user.matricule}
             </p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Nom complet</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">Nom complet</label>
             <p className="text-sm text-[var(--text-primary)]">
               {user.firstName} {user.lastName}
             </p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">E-mail</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">E-mail</label>
             <p className="text-sm text-[var(--text-primary)]">{user.email}</p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Rôle</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">Rôle</label>
             <p className="text-sm text-[var(--text-primary)]">
               {messages.roles[user.role]}
             </p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Équipe</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">Équipe</label>
             <p className="text-sm text-[var(--text-primary)]">
               {user.teamName ?? 'Aucune'}
             </p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Fuseau horaire</label>
+            <label className="text-xs font-medium text-[var(--text-label)]">Fuseau horaire</label>
             <p className="text-sm text-[var(--text-primary)]">{user.timeZone}</p>
           </div>
         </div>
       </section>
 
       {/* Changement de mot de passe */}
-      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-6">
+      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
         <h2 className="text-base font-semibold text-[var(--text-primary)] mb-4">
           Changer le mot de passe
         </h2>

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { getMessages } from '../../shared/i18n';
-import type { ManualBalanceAdjustmentItem, PaginatedResult } from '../../shared/types';
+import type {
+  ManualBalanceAdjustmentItem,
+  PaginatedResult,
+  UserProfile,
+} from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
@@ -24,15 +29,55 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const [viewItem, setViewItem] = useState<ManualBalanceAdjustmentItem | null>(null);
   // Create modal
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [adjustUserId, setAdjustUserId] = useState<number | null>(null);
   const [daysDelta, setDaysDelta] = useState<string>('');
   const [reason, setReason] = useState<string>('');
   const [modalLoading, setModalLoading] = useState<boolean>(false);
+  const [userSearch, setUserSearch] = useState<string>('');
+  const [adjustableUsers, setAdjustableUsers] = useState<UserProfile[]>([]);
+  const [usersLoading, setUsersLoading] = useState<boolean>(false);
+  const debouncedUserSearch = useDebouncedValue(userSearch, 250);
 
   const abortRef = useRef<AbortController | null>(null);
+  const usersAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!modalOpen) {
+      return;
+    }
+
+    usersAbortRef.current?.abort();
+    const controller = new AbortController();
+    usersAbortRef.current = controller;
+    setUsersLoading(true);
+    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    if (debouncedUserSearch.trim()) {
+      params.set('matricule', debouncedUserSearch.trim());
+    }
+
+    void apiRequest<PaginatedResult<UserProfile>>(`/admin/users?${params.toString()}`, {
+      signal: controller.signal,
+    })
+      .then((result) => {
+        setAdjustableUsers(result.items.filter((candidate) => candidate.role === 'agent' && candidate.isActive));
+      })
+      .catch((err: unknown) => {
+        if (!isAbortError(err)) {
+          setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+        }
+      })
+      .finally(() => {
+        if (usersAbortRef.current === controller) {
+          setUsersLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [modalOpen, debouncedUserSearch, messages.app.unexpectedError]);
 
   const loadAdjustments = useCallback(async () => {
     abortRef.current?.abort();
@@ -74,6 +119,11 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
   }, [loadAdjustments]);
 
   const handleCreate = async () => {
+    const parsedDaysDelta = Number(daysDelta);
+    if (!adjustUserId || !Number.isFinite(parsedDaysDelta) || parsedDaysDelta === 0 || reason.trim().length < 3) {
+      setError('Sélectionnez un agent, un delta non nul et un motif d’au moins 3 caractères.');
+      return;
+    }
     setModalLoading(true);
     setError(null);
     try {
@@ -81,8 +131,8 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
         method: 'POST',
         body: JSON.stringify({
           userId: adjustUserId,
-          daysDelta: Number(daysDelta),
-          reason,
+          daysDelta: parsedDaysDelta,
+          reason: reason.trim(),
         }),
       });
       setFeedback(messages.admin.adjustmentCreated);
@@ -90,6 +140,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
       setAdjustUserId(null);
       setDaysDelta('');
       setReason('');
+      setUserSearch('');
       setPage(1);
       void loadAdjustments();
     } catch (err) {
@@ -105,14 +156,14 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
       header: messages.admin.adjustmentUserLabel,
       render: (row) => (
         <span className="font-mono-tabular font-medium">
-          {row.adjustedByMatricule ?? String(row.userId)}
+          {row.matricule}
         </span>
       ),
     },
     {
       key: 'agentName',
       header: 'Agent',
-      render: (row) => <span>{row.adjustedByMatricule ?? String(row.userId)}</span>,
+      render: (row) => <span>{row.agentName}</span>,
     },
     {
       key: 'daysDelta',
@@ -153,12 +204,9 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
       ),
     },
     {
-      key: 'actions',
-      header: messages.common.actions,
-      align: 'right',
-      render: (row) => (
-        <button type="button" onClick={() => setViewItem(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-      ),
+      key: 'adjustedBy',
+      header: 'Ajusté par',
+      render: (row) => <span>{row.adjustedByMatricule ?? '—'}</span>,
     },
   ];
 
@@ -186,7 +234,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={adjustments?.items ?? []}
@@ -200,16 +248,6 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
         />
       </div>
 
-      <Modal open={!!viewItem} title="Détail ajustement" onClose={() => setViewItem(null)}>
-        {viewItem ? (
-          <div className="space-y-2 text-sm">
-            <p><span className="text-[var(--text-secondary)]">Utilisateur:</span> <span className="font-medium">{viewItem.adjustedByMatricule ?? viewItem.userId}</span></p>
-            <p><span className="text-[var(--text-secondary)]">Delta jours:</span> <span className="font-medium">{viewItem.daysDelta}</span></p>
-            <p><span className="text-[var(--text-secondary)]">Motif:</span> <span className="font-medium">{viewItem.reason}</span></p>
-          </div>
-        ) : null}
-      </Modal>
-
       {/* Create Modal */}
       <Modal
         open={modalOpen}
@@ -222,13 +260,29 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
               <label className="text-xs font-medium text-[var(--text-secondary)] block">
                 Utilisateur
               </label>
+              <Input
+                label="Rechercher un agent"
+                value={userSearch}
+                onChange={(event) => {
+                  setUserSearch(event.target.value);
+                  setAdjustUserId(null);
+                }}
+                placeholder="Matricule"
+                className="w-full"
+              />
               <Select
                 label=" "
                 value={String(adjustUserId ?? '')}
-                options={[]}
-                onChange={() => {}}
+                placeholderOption={usersLoading ? 'Chargement…' : 'Sélectionner un agent'}
+                options={adjustableUsers.map((candidate) => ({
+                  value: String(candidate.id),
+                  label: `${candidate.firstName} ${candidate.lastName} (${candidate.matricule})`,
+                }))}
+                onChange={(event) =>
+                  setAdjustUserId(event.target.value ? Number(event.target.value) : null)
+                }
                 className="w-full"
-                disabled
+                disabled={usersLoading}
               />
             </div>
             <div className="space-y-1">
@@ -273,7 +327,13 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
               variant="danger"
               size="sm"
               onClick={handleCreate}
-              disabled={modalLoading || !adjustUserId || !daysDelta || !reason}
+              disabled={
+                modalLoading ||
+                !adjustUserId ||
+                !Number.isFinite(Number(daysDelta)) ||
+                Number(daysDelta) === 0 ||
+                reason.trim().length < 3
+              }
             >
               {modalLoading ? 'Enregistrement…' : 'Ajuster'}
             </Button>

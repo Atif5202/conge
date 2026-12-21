@@ -64,19 +64,19 @@ export function LeaveStatsChart({
   }, [monthOptions, requests]);
 
   return (
-    <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col justify-between gap-5">
+    <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 flex flex-col justify-between gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <h2 className="text-base font-semibold text-[#141517]">Statistiques</h2>
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">Statistiques</h2>
           <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f5f6f8] px-2.5 py-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1">
               <span
                 className="h-2 w-2 rounded-full bg-[var(--pastel-ice-bar)]"
                 aria-hidden="true"
               />
               <span>Validés</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f5f6f8] px-2.5 py-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1">
               <span
                 className="h-2 w-2 rounded-full bg-[var(--pastel-pink-bar)]"
                 aria-hidden="true"
@@ -100,14 +100,14 @@ export function LeaveStatsChart({
       <div className="grid grid-cols-8 gap-2 sm:gap-3 pt-2 items-end">
         {chartMonths.map((bar) => (
           <div key={bar.ym} className="flex flex-col items-center gap-2">
-            <div className="w-full max-w-[44px] h-40 rounded-2xl overflow-hidden bg-hatched-bar border border-[#eef0f4] flex flex-col justify-end p-0.5 gap-0.5">
+            <div className="w-full max-w-[44px] h-40 rounded-2xl overflow-hidden bg-hatched-bar border border-[var(--border-hairline)] flex flex-col justify-end p-0.5 gap-0.5">
               {bar.pending > 0 ? (
                 <div
                   style={{ height: `${Math.max(18, bar.pendingPct)}%` }}
                   className="w-full rounded-xl bg-[var(--pastel-pink-bar)] flex items-center justify-center"
                   title={`${bar.pending} j en attente`}
                 >
-                  <span className="rounded-full bg-[#141517] px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold text-white">
+                  <span className="rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold text-[var(--bg-canvas)]">
                     {bar.pending}j
                   </span>
                 </div>
@@ -118,7 +118,7 @@ export function LeaveStatsChart({
                   className="w-full rounded-xl bg-[var(--pastel-ice-bar)] flex items-center justify-center"
                   title={`${bar.approved} j validés`}
                 >
-                  <span className="rounded-full bg-[#141517] px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold text-white">
+                  <span className="rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold text-[var(--bg-canvas)]">
                     {bar.approved}j
                   </span>
                 </div>

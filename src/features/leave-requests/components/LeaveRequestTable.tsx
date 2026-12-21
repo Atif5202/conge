@@ -64,6 +64,15 @@ export function LeaveRequestTable({
           },
         ]
       : []),
+    ...(isManager
+      ? [
+          {
+            key: 'team',
+            header: 'Équipe',
+            render: (row: LeaveRequestItem) => <span>{row.teamName ?? '—'}</span>,
+          },
+        ]
+      : []),
     {
       key: 'type',
       header: messages.leaveRequests.columnType,
@@ -112,7 +121,7 @@ export function LeaveRequestTable({
               <button
                 type="button"
                 onClick={() => onView(row.id)}
-                className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 {messages.leaveRequests.viewAction}
               </button>
@@ -120,7 +129,7 @@ export function LeaveRequestTable({
                 <button
                   type="button"
                   onClick={() => onEdit(row.id)}
-                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 >
                   {messages.leaveRequests.editAction}
                 </button>
@@ -172,7 +181,7 @@ export function LeaveRequestTable({
             <button
               type="button"
               onClick={() => onView(row.id)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
               {messages.leaveRequests.viewAction}
             </button>

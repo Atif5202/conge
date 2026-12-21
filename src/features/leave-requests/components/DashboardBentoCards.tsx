@@ -37,24 +37,27 @@ export function DashboardBentoCards({
   return (
     <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
       {/* Card 1: Mon solde */}
-      <div className="rounded-[24px] bg-[#eef2ff] p-5 flex flex-col justify-between gap-5 border border-[#dbe4ff]">
+      <div className="rounded-[24px] bg-[var(--pastel-lavender)] p-5 flex flex-col justify-between gap-5 border border-[var(--border-hairline)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
+            <div className="h-9 w-9 rounded-full bg-[var(--bg-surface)] flex items-center justify-center shadow-2xs text-[var(--text-primary)]">
               <CalendarCheck2 className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold text-[#141517]">
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
               {messages.balances.currentBalanceLabel}
             </span>
           </div>
+          <span className="rounded-full bg-[var(--accent-primary)] px-3 py-1 text-xs font-medium text-[var(--bg-canvas)] font-mono-tabular whitespace-nowrap">
+            +{monthlyAccrualDays} j / mois
+          </span>
         </div>
 
         <div className="flex items-baseline gap-2">
-          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[#141517]">
+          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[var(--text-primary)]">
             {balanceDays}
           </span>
           <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-            jours cumulés
+            / 24 j annuels ({balancePercent}%)
           </span>
         </div>
 
@@ -64,36 +67,36 @@ export function DashboardBentoCards({
               key={`bal-seg-${idx}`}
               className={`h-9 rounded-lg transition-colors ${
                 idx < balanceSegments
-                  ? 'bg-[#4f46e5]'
-                  : 'border border-dashed border-[#c4c9d8] bg-white/40'
+                  ? 'bg-[var(--pastel-lavender-bar)]'
+                  : 'border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/40'
               }`}
-            />
+/>
           ))}
         </div>
       </div>
 
       {/* Card 2: Solde Prévisionnel */}
-      <div className="rounded-[24px] bg-[#f0f9ff] p-5 flex flex-col justify-between gap-5 border border-[#dcf5ff]">
+      <div className="rounded-[24px] bg-[var(--pastel-ice)] p-5 flex flex-col justify-between gap-5 border border-[var(--border-hairline)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-2xs text-[#141517]">
+            <div className="h-9 w-9 rounded-full bg-[var(--bg-surface)] flex items-center justify-center shadow-2xs text-[var(--text-primary)]">
               <Clock3 className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold text-[#141517]">
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
               {messages.balances.projectedBalanceLabel}
             </span>
           </div>
-          <span className="rounded-full bg-[#141517] px-3 py-1 text-xs font-medium text-white font-mono-tabular whitespace-nowrap">
+          <span className="rounded-full bg-[var(--accent-primary)] px-3 py-1 text-xs font-medium text-[var(--bg-canvas)] font-mono-tabular whitespace-nowrap">
             {pendingDays} j en attente
           </span>
         </div>
 
         <div className="flex items-baseline gap-2">
-          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[#141517]">
+          <span className="text-4xl font-bold font-mono-tabular tracking-tight text-[var(--text-primary)]">
             {projectedDays}
           </span>
           <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-            jours prévus
+            / 24 j annuels
           </span>
         </div>
 
@@ -103,23 +106,23 @@ export function DashboardBentoCards({
               key={`proj-seg-${idx}`}
               className={`h-9 rounded-lg transition-colors ${
                 idx < usedSegments
-                  ? 'bg-[#0ea5e9]'
-                  : 'border border-dashed border-[#bccad6] bg-white/40'
+                  ? 'bg-[var(--pastel-ice-bar)]'
+                  : 'border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/40'
               }`}
-            />
+/>
           ))}
         </div>
       </div>
 
       {/* Card 3: CTA */}
-      <div className="rounded-[24px] bg-[#141517] text-white p-5 flex flex-col justify-between gap-5 md:col-span-2 xl:col-span-1">
+      <div className="rounded-[24px] bg-[var(--accent-primary)] text-[var(--bg-canvas)] p-5 flex flex-col justify-between gap-5 md:col-span-2 xl:col-span-1">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <h2 className="text-lg font-semibold leading-snug text-white">
+            <h2 className="text-lg font-semibold leading-snug text-[var(--bg-canvas)]">
               Planifier vos prochains congés
             </h2>
-            <p className="text-xs text-[#b8bec9] leading-relaxed">
-              Report intégral en fin d'année, sans plafond ni expiration.
+            <p className="text-xs text-[var(--bg-canvas)]/70 leading-relaxed">
+              Report intégral en fin d&apos;année, sans plafond ni expiration.
             </p>
           </div>
           <div className="shrink-0">
@@ -130,7 +133,7 @@ export function DashboardBentoCards({
         <button
           type="button"
           onClick={onStartNewRequest}
-          className="w-full rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#141517] hover:bg-[#f3f4f6] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full rounded-full bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:opacity-90 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>Poser un congé</span>
           <ArrowRight className="h-4 w-4" />

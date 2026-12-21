@@ -38,6 +38,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const [monthlyAccrualDays, setMonthlyAccrualDays] = useState<number>(2);
   const [balanceByType, setBalanceByType] = useState<BalanceByTypeItem[]>([]);
   const [balanceByTypeLoading, setBalanceByTypeLoading] = useState<boolean>(false);
+  const [balanceByTypeError, setBalanceByTypeError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         params.set('month', month);
       }
       const res = await apiRequest<PaginatedResult<LeaveRequestItem>>(
-        `/leave-requests?${params.toString()}`,
+        `/leave-requests/mine?${params.toString()}`,
         { signal: controller.signal },
       );
       setRequests(res);
@@ -86,7 +87,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
     try {
       const [allRes, balRes] = await Promise.all([
         apiRequest<PaginatedResult<LeaveRequestItem>>(
-          '/leave-requests?page=1&pageSize=1000',
+          '/leave-requests/mine?page=1&pageSize=100',
           { signal: controller.signal },
         ),
         apiRequest<{ availableDays: number; monthlyAccrualDays: number }>(
@@ -100,9 +101,9 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       if (isAbortError(err)) {
         return;
       }
-      // Keep previous summary state if background refresh fails
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
     }
-  }, []);
+  }, [messages.app.unexpectedError]);
 
 
   useEffect(() => {
@@ -127,12 +128,15 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
         '/balances/me/by-type',
       );
       setBalanceByType(res.items);
-    } catch {
-      // Silently ignore balance-by-type failures; dashboard remains functional
+      setBalanceByTypeError(null);
+    } catch (err) {
+      setBalanceByTypeError(
+        err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      );
     } finally {
       setBalanceByTypeLoading(false);
     }
-  }, []);
+  }, [messages.app.unexpectedError]);
 
   useEffect(() => {
     void loadBalanceByType();
@@ -276,7 +280,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       />
 
       {/* Solde par type de congé */}
-      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6">
+      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-semibold text-[var(--text-primary)]">
             Solde par type de congé
@@ -286,6 +290,15 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
           <div className="flex items-center justify-center py-8 text-[var(--text-secondary)] text-sm">
             Chargement…
           </div>
+        ) : balanceByTypeError ? (
+          <Alert tone="error">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>{balanceByTypeError}</span>
+              <Button variant="secondary" size="sm" onClick={() => void loadBalanceByType()}>
+                Réessayer
+              </Button>
+            </div>
+          </Alert>
         ) : balanceByType.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-[var(--text-secondary)] text-sm">
             Aucune donnée de solde disponible.
@@ -295,7 +308,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
             {balanceByType.map((bt) => (
               <div
                 key={bt.leaveTypeId}
-                className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
+                className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
               >
                 <div className="flex flex-col">
                   <span className="text-xs text-[var(--text-secondary)]">
@@ -305,8 +318,8 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
                     {bt.availableDays} j
                   </span>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#141517]/10 flex items-center justify-center">
-                  <span className="text-[10px] font-bold text-[#141517]">
+                <div className="w-8 h-8 rounded-full bg-[var(--accent-primary)]/10 flex items-center justify-center">
+                  <span className="text-[10px] font-bold text-[var(--text-primary)]">
                     {bt.availableDays > 0 ? '+' : '-'}
                   </span>
                 </div>
@@ -319,7 +332,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       {/* Mes derniers congés */}
       <section className="grid grid-cols-1 gap-5">
         <div
-          className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 flex flex-col gap-4"
+          className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 flex flex-col gap-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
@@ -336,10 +349,10 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
               {recentRequests.map((req) => (
                 <div
                   key={req.id}
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#eef0f4] bg-[#fafbfc]"
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
                 >
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-[#141517]">
+                    <span className="text-sm font-medium text-[var(--text-primary)]">
                       {req.leaveTypeLabel}
                     </span>
                     <span className="text-xs text-[var(--text-secondary)] font-mono-tabular">
@@ -357,6 +370,11 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       </section>
 
       <BalanceOverview refreshToken={refreshToken} />
+
+      <LeaveRequestForm
+        availableDays={balanceDays}
+        onCreated={() => setRefreshToken((value) => value + 1)}
+      />
 
       {/* Confirm Cancel Modal */}
       <ConfirmActionModal

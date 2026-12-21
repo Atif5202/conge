@@ -87,7 +87,7 @@ export function SuperAdminPage({}: SuperAdminPageProps) {
     setError(null);
     setCreateLoading(true);
     try {
-      await apiRequest<{ id: number }>('/admin/users', {
+      await apiRequest<{ id: number }>('/api/admin/users', {
         method: 'POST',
         body: JSON.stringify({
           matricule: createMatricule,
@@ -173,7 +173,7 @@ export function SuperAdminPage({}: SuperAdminPageProps) {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={users?.items ?? []}

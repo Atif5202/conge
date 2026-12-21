@@ -1,6 +1,0 @@
-{
-  "name": "Gestion des Congés",
-  "description": "Application web de gestion des demandes, validations, soldes et calendriers de congés.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
-}

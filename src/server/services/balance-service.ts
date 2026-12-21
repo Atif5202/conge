@@ -6,7 +6,14 @@ import { AuthRepository } from '../repositories/auth-repository';
 import { BalanceRepository } from '../repositories/balance-repository';
 import { LeaveRequestRepository } from '../repositories/leave-request-repository';
 import { ValidationError } from '../shared/errors';
-import type { BalanceSummary, BalanceTransactionItem, PaginatedResult, UserProfile } from '../../shared/types';
+import type {
+  BalanceSummary,
+  BalanceTransactionItem,
+  ManualBalanceAdjustmentItem,
+  PaginatedResult,
+  RoleCode,
+  UserProfile,
+} from '../../shared/types';
 import { getCurrentYearMonthUtc } from '../../shared/working-days';
 
 export class BalanceService {
@@ -76,44 +83,51 @@ export class BalanceService {
   }
 
   async listTeamBalances(input: {
-    teamId: number;
+    teamIds: number[];
+    organizationId: number | null;
     matricule?: string;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<BalanceSummary>> {
-    return this.balanceRepo.listBalances(input);
+    return this.balanceRepo.listBalances({ ...input, role: 'agent' });
   }
 
   async listTeamTransactions(input: {
-    teamId: number;
+    teamIds: number[];
+    organizationId: number | null;
+    includeUserId?: number;
     matricule?: string;
     month?: string;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<BalanceTransactionItem>> {
-    return this.balanceRepo.listTransactions(input);
+    return this.balanceRepo.listTransactions({ ...input, role: 'agent' });
   }
 
   async listAllBalances(input: {
     matricule?: string;
+    organizationId: number | null;
+    role?: RoleCode;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<BalanceSummary>> {
-    return this.balanceRepo.listBalances(input);
+    return this.balanceRepo.listBalances({ ...input, organizationId: input.organizationId });
   }
 
   async listAllTransactions(input: {
     matricule?: string;
+    organizationId: number | null;
     month?: string;
+    role?: RoleCode;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<BalanceTransactionItem>> {
-    return this.balanceRepo.listTransactions(input);
+    return this.balanceRepo.listTransactions({ ...input, organizationId: input.organizationId });
   }
 
   async runMonthlyAccrual(
     periodKey = getCurrentYearMonthUtc(),
-    actor: { userId: number | null; matricule: string } = { userId: null, matricule: 'SCHEDULER' },
+    actor: { userId: number | null; matricule: string; organizationId?: number | null } = { userId: null, matricule: 'SCHEDULER' },
   ): Promise<{ periodKey: string; creditedCount: number; rate: number }> {
     if (!/^\d{4}-\d{2}$/.test(periodKey)) {
       throw new ValidationError('Période invalide (format attendu : YYYY-MM).');
@@ -144,6 +158,7 @@ export class BalanceService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.userId,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'monthly_accrual_run',
         targetType: 'app_config',
         targetId: periodKey,
@@ -153,6 +168,44 @@ export class BalanceService {
     });
 
     return { periodKey, creditedCount, rate };
+  }
+
+  /**
+   * Exécute l'accréditation mensuelle pour toutes les périodes manquantes depuis
+   * la dernière période créditée jusqu'au mois courant. Appelé au démarrage du
+   * serveur pour rattraper les crédits manqués après un redémarrage.
+   */
+  async runMissedAccruals(
+    actor: { userId: number | null; matricule: string } = { userId: null, matricule: 'SCHEDULER' },
+  ): Promise<{ lastPeriod: string; results: Array<{ periodKey: string; creditedCount: number }> }> {
+    const currentPeriod = getCurrentYearMonthUtc();
+    const config = await this.adminRepo.getAppConfigAsync(
+      this.config.defaultMonthlyAccrual,
+      this.config.lockoutMaxAttempts,
+      this.config.lockoutMinutes,
+    );
+    const lastPeriod = config.lastAccrualPeriod ?? currentPeriod;
+
+    const results: Array<{ periodKey: string; creditedCount: number }> = [];
+
+    // Génère toutes les périodes entre lastPeriod (exclusive) et currentPeriod (inclusive).
+    const [lastY, lastM] = lastPeriod.split('-').map(Number);
+    const [currY, currM] = currentPeriod.split('-').map(Number);
+
+    let y = lastY;
+    let m = lastM;
+    while (y < currY || (y === currY && m < currM)) {
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+      const periodKey = `${y}-${String(m).padStart(2, '0')}`;
+      const result = await this.runMonthlyAccrual(periodKey, actor);
+      results.push({ periodKey: result.periodKey, creditedCount: result.creditedCount });
+    }
+
+    return { lastPeriod: currentPeriod, results };
   }
 
   async createManualAdjustment(
@@ -165,14 +218,19 @@ export class BalanceService {
   ): Promise<{ adjustmentId: number; newBalance: number }> {
     const targetUser = await this.authRepo.findUserById(input.userId);
     if (!targetUser) {
-      throw new Error('Utilisateur cible introuvable.');
+      throw new ValidationError('Utilisateur cible introuvable.');
     }
-
-    const currentBalance = await this.balanceRepo.getBalanceForUser(input.userId);
-    const newBalance = Number((currentBalance + input.daysDelta).toFixed(2));
+    if (targetUser.role !== 'agent' || !targetUser.isActive) {
+      throw new ValidationError('Seul un agent actif peut recevoir un ajustement de solde.');
+    }
     const nowUtc = new Date().toISOString();
 
-    const adjustmentId: number = (await runInTransaction<number>(this.db, async (): Promise<number> => {
+    const result = await runInTransaction(this.db, async () => {
+      const currentBalance = await this.balanceRepo.getBalanceForUserForUpdate(input.userId);
+      const newBalance = Number((currentBalance + input.daysDelta).toFixed(2));
+      if (newBalance < 0) {
+        throw new ValidationError('Un ajustement ne peut pas rendre le solde négatif.');
+      }
       await this.balanceRepo.setBalanceForUser(input.userId, newBalance, nowUtc);
       const id = await this.balanceRepo.createManualAdjustment({
         userId: input.userId,
@@ -185,7 +243,7 @@ export class BalanceService {
       await this.balanceRepo.insertTransaction({
         userId: input.userId,
         leaveRequestId: null,
-        transactionType: 'request_consumption',
+        transactionType: 'manual_adjustment',
         daysDelta: input.daysDelta,
         balanceAfter: newBalance,
         periodKey: null,
@@ -196,23 +254,24 @@ export class BalanceService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'manual_balance_adjustment',
         targetType: 'user',
         targetId: String(input.userId),
         details: `Ajustement de ${input.daysDelta} j pour ${targetUser.matricule} : ${input.reason}`,
         createdAtUtc: nowUtc,
       });
-      return id;
-    })) as number;
+      return { id, newBalance };
+    });
 
-    return { adjustmentId, newBalance };
+    return { adjustmentId: result.id, newBalance: result.newBalance };
   }
 
   async listManualAdjustments(input: {
     userId?: number;
     page: number;
     pageSize: number;
-  }): Promise<PaginatedResult<any>> {
+  }): Promise<PaginatedResult<ManualBalanceAdjustmentItem>> {
     return this.balanceRepo.listManualAdjustments(input);
   }
 }

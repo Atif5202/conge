@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { getUserFriendlyErrorMessage } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
@@ -41,7 +42,7 @@ export function ApprovalDecisionModal({
     if (!request || !decision) {
       return;
     }
-    if (decision === 'reject' && comment.trim().length < 2) {
+    if (comment.trim().length < 1) {
       setError(messages.approvals.commentRequiredError);
       return;
     }
@@ -51,7 +52,7 @@ export function ApprovalDecisionModal({
       await onSubmit(request.id, decision, comment);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : messages.app.unexpectedError);
+      setError(getUserFriendlyErrorMessage(err, messages.app.unexpectedError));
     } finally {
       setSubmitting(false);
     }
@@ -78,7 +79,7 @@ export function ApprovalDecisionModal({
 
           <Input
             label={messages.approvals.commentLabel}
-            required={decision === 'reject'}
+            required
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Motif ou précision pour l'agent"

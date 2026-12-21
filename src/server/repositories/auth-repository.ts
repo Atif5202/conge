@@ -10,6 +10,8 @@ export interface StoredUserRow {
   role: RoleCode;
   teamId: number | null;
   teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   timeZone: string;
   passwordHash: string | null;
   failedAttempts: number;
@@ -28,6 +30,8 @@ const USER_SELECT_SQL = `
     (SELECT r.code FROM roles r WHERE r.id = u.role_id) AS role,
     u.team_id AS teamId,
     (SELECT t.name FROM teams t WHERE t.id = u.team_id) AS teamName,
+    u.organization_id AS organizationId,
+    (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
     u.time_zone AS timeZone,
     u.password_hash AS passwordHash,
     u.failed_attempts AS failedAttempts,
@@ -47,6 +51,8 @@ function mapUserRow(row: Record<string, unknown>): StoredUserRow {
     role: String(row.role) as RoleCode,
     teamId: row.teamId !== null ? Number(row.teamId) : null,
     teamName: row.teamName !== null ? String(row.teamName) : null,
+    organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+    organizationName: row.organizationName !== null ? String(row.organizationName) : null,
     timeZone: String(row.timeZone),
     passwordHash: row.passwordHash !== null ? String(row.passwordHash) : null,
     failedAttempts: Number(row.failedAttempts),
@@ -66,6 +72,8 @@ export function toPublicProfile(row: StoredUserRow): UserProfile {
     role: row.role,
     teamId: row.teamId,
     teamName: row.teamName,
+    organizationId: row.organizationId,
+    organizationName: row.organizationName,
     timeZone: row.timeZone,
     isActive: row.isActive,
     createdAtUtc: row.createdAtUtc,
@@ -133,8 +141,8 @@ export class AuthRepository {
 
   async createSession(tokenHash: string, userId: number, expiresAtUtc: string, createdAtUtc: string): Promise<void> {
     await this.db
-      .prepare('INSERT INTO sessions (token_hash, user_id, expires_at_utc, created_at_utc) VALUES (?, ?, ?, ?)')
-      .run([tokenHash, userId, expiresAtUtc, createdAtUtc]);
+      .prepare('INSERT INTO sessions (token_hash, user_id, organization_id, expires_at_utc, created_at_utc) VALUES (?, ?, (SELECT organization_id FROM users WHERE id = ?), ?, ?)')
+      .run([tokenHash, userId, userId, expiresAtUtc, createdAtUtc]);
   }
 
   async findSessionUser(tokenHash: string, nowUtc: string): Promise<StoredUserRow | null> {
@@ -149,6 +157,8 @@ export class AuthRepository {
           (SELECT r.code FROM roles r WHERE r.id = u.role_id) AS role,
           u.team_id AS teamId,
           (SELECT t.name FROM teams t WHERE t.id = u.team_id) AS teamName,
+          u.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
           u.time_zone AS timeZone,
           u.password_hash AS passwordHash,
           u.failed_attempts AS failedAttempts,
@@ -188,9 +198,9 @@ export class AuthRepository {
   ): Promise<void> {
     await this.db
       .prepare(
-        'INSERT INTO password_resets (user_id, token_hash, expires_at_utc, used_at_utc, created_at_utc) VALUES (?, ?, ?, NULL, ?)',
+        'INSERT INTO password_resets (user_id, organization_id, token_hash, expires_at_utc, used_at_utc, created_at_utc) VALUES (?, (SELECT organization_id FROM users WHERE id = ?), ?, ?, NULL, ?)',
       )
-      .run([userId, tokenHash, expiresAtUtc, createdAtUtc]);
+      .run([userId, userId, tokenHash, expiresAtUtc, createdAtUtc]);
   }
 
   async findValidPasswordReset(

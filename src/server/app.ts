@@ -3,6 +3,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { Database } from './db/connection';
 import type { AppEnvConfig } from './config/env';
 import { createAuthMiddleware } from './middleware/auth-middleware';
+import { createCsrfMiddleware } from './middleware/csrf-middleware';
+import type { AuthenticatedRequest } from './middleware/auth-middleware';
 import { createAdminRouter, createHrRouter } from './routes/admin-routes';
 import { createApprovalRouter } from './routes/approval-routes';
 import { createAuthRouter } from './routes/auth-routes';
@@ -19,7 +21,7 @@ import { errorHandlerMiddleware } from './shared/errors';
 import { requestLoggerMiddleware } from './shared/logger';
 import { buildOpenApiSpec } from './shared/openapi';
 import { createRateLimiter } from './shared/rate-limit';
-import { runMigrations } from './db/migrations';
+import { runMigrations, rollbackMigration } from './db/migrations';
 import { seedDatabase } from './db/seed';
 
 export interface AppContext {
@@ -58,14 +60,17 @@ export function createApiApp(
   const dbAvailable = options?.dbAvailable ?? false;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
   app.use(compression({ threshold: 1024 }));
   app.use(express.json({ limit: '256kb' }));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (config.nodeEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
@@ -86,8 +91,12 @@ export function createApiApp(
       }
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Origin', originHeader);
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Authorization, Content-Type, X-Request-Id, X-CSRF-Token',
+      );
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Max-Age', '600');
       if (req.method === 'OPTIONS') {
         res.status(204).send();
@@ -153,9 +162,16 @@ export function createApiApp(
     res.json(buildOpenApiSpec());
   });
 
-  // Page d'initialisation de la base de données (accessible dans le navigateur)
-  app.get('/setup-db', async (_req, res) => {
+  // Protection CSRF sur toutes les routes API mutatives.
+  app.use('/api', createCsrfMiddleware());
+
+  // Page d'initialisation de la base de données (réservée à l'administrateur authentifié)
+  app.get('/setup-db', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
+      if (!req.user || !['admin', 'superadmin'].includes(req.user.role)) {
+        res.status(403).json({ error: 'Accès réservé aux administrateurs.', code: 'FORBIDDEN' });
+        return;
+      }
       const migrationResult = await runMigrations(dbForServices);
       await seedDatabase(dbForServices, 2);
 
@@ -233,8 +249,34 @@ export function createApiApp(
     ),
   );
 
+  // Rollback de migration (réservé aux super administrateurs).
+  app.post('/api/migrations/rollback', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      if (!req.user || req.user.role !== 'superadmin') {
+        res.status(403).json({ error: 'Accès réservé aux super administrateurs.', code: 'FORBIDDEN' });
+        return;
+      }
+      if (!db) {
+        res.status(503).json({ error: 'Base de données indisponible.', code: 'DATABASE_UNAVAILABLE' });
+        return;
+      }
+      const { targetVersion } = req.body as { targetVersion?: number };
+      if (typeof targetVersion !== 'number' || targetVersion < 0) {
+        res.status(400).json({ error: 'Version cible invalide.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const result = await rollbackMigration(db, targetVersion);
+      res.json({ rolledBack: result.rolledBack });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'Point de terminaison introuvable.', code: 'NOT_FOUND' });
+    res.status(404).json({
+      error: 'Cette fonctionnalité n’est pas disponible pour le moment.',
+      code: 'ENDPOINT_NOT_FOUND',
+    });
   });
 
   app.use(errorHandlerMiddleware);

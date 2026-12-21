@@ -13,18 +13,20 @@ import { TopHeader } from './TopHeader';
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, balanceDays, logout } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<NavTab>('my-space');
+  const [activeTab, setActiveTab] = useState<NavTab>(
+    user?.role === 'manager' ? 'manager-dashboard' : 'my-space',
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(user?.role === 'manager' ? 'manager-dashboard' : 'my-space');
+    setMobileMenuOpen(false);
+  }, [user?.id]);
 
   // AppRoutes garantit que user est non-null avant de rendre AppShell.
   if (!user) {
     return null;
   }
-
-  useEffect(() => {
-    setActiveTab('my-space');
-    setMobileMenuOpen(false);
-  }, [user?.id]);
 
   const visibleNavItems = getVisibleNavItems(user.role);
 
@@ -50,8 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen bg-white flex flex-col lg:overflow-hidden">
-      <div className="w-full max-w-none flex flex-col lg:flex-row lg:h-full">
+    <div className="min-h-screen lg:fixed lg:inset-0 lg:h-screen bg-[var(--bg-canvas)] flex flex-col lg:overflow-hidden">
+      <div className="w-full max-w-none flex flex-col lg:flex-row lg:h-full lg:min-h-0">
         <SidebarRail
           user={user}
           navItems={visibleNavItems}
@@ -60,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onLogout={() => void logout()}
         />
 
-        <div className="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-y-auto">
+        <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--bg-canvas)]">
           <TopHeader
             user={user}
             balanceDays={balanceDays}
@@ -73,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onLogout={() => void logout()}
           />
 
-          <main className="flex-1 px-4 sm:px-8 pb-8 pt-2 w-full bg-white">
+          <main className="flex-1 lg:min-h-0 lg:overflow-y-auto px-4 sm:px-8 pb-8 pt-2 w-full bg-[var(--bg-canvas)]">
             {children}
           </main>
         </div>

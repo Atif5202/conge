@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import { apiRequest, ApiRequestError } from '../../../shared/api/http-client';
 import { getMessages } from '../../../shared/i18n';
 import type { RoleCode, TeamItem } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
 import { Input } from '../../../shared/ui/Input';
 import { Select } from '../../../shared/ui/Select';
+import { useAuth } from '../../auth/AuthContext';
+import { getAgentTeamOptions } from '../agent-team-options';
 
 interface CreateUserCardProps {
   teams: TeamItem[];
@@ -14,16 +16,33 @@ interface CreateUserCardProps {
 
 export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProps) {
   const messages = getMessages('fr');
+  const { user } = useAuth();
   const [newMatricule, setNewMatricule] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<RoleCode>('agent');
-  const [newTeamId, setNewTeamId] = useState('');
+  const [newTeamId, setNewTeamId] = useState<string>('');
   const [newPassword, setNewPassword] = useState('');
+
+  const teamOptions = useMemo(() => {
+    return newRole === 'agent'
+      ? getAgentTeamOptions(teams, user?.organizationId ?? null)
+      : teams.map((team) => ({ value: String(team.id), label: team.name }));
+  }, [newRole, teams, user?.organizationId]);
+
+  useEffect(() => {
+    // Quand le rôle change, on réinitialise l'équipe pour éviter les résidus.
+    setNewTeamId('');
+  }, [newRole]);
 
   const handleCreateUser = async (event: FormEvent) => {
     event.preventDefault();
+    if (newRole === 'agent' && !newTeamId) {
+      onError('Sélectionnez une équipe gérée par un manager actif de votre établissement.');
+      return;
+    }
+
     try {
       await apiRequest('/admin/users', {
         method: 'POST',
@@ -42,6 +61,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
       setNewFirstName('');
       setNewLastName('');
       setNewEmail('');
+      setNewTeamId('');
       setNewPassword('');
       await onSuccess('Agent créé.');
     } catch (err) {
@@ -50,7 +70,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
   };
 
   return (
-    <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-6 space-y-4">
+    <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
       <h3 className="text-sm font-semibold text-[var(--text-primary)]">
         {messages.admin.usersTitle}
       </h3>
@@ -96,12 +116,19 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
           onChange={(e) => setNewRole(e.target.value as RoleCode)}
         />
         <Select
-          label="Équipe"
+          label={newRole === 'agent' ? 'Équipe (manager)' : 'Équipe'}
           value={newTeamId}
-          placeholderOption="Aucune équipe"
-          options={teams.map((t) => ({ value: String(t.id), label: t.name }))}
+          placeholderOption={newRole === 'agent' ? 'Sélectionnez un manager' : 'Aucune équipe'}
+          options={teamOptions}
+          required={newRole === 'agent'}
+          disabled={newRole === 'agent' && teamOptions.length === 0}
           onChange={(e) => setNewTeamId(e.target.value)}
         />
+        {newRole === 'agent' && teamOptions.length === 0 ? (
+          <p className="text-xs text-[var(--status-warning)] sm:col-span-2 lg:col-span-3">
+            Aucune équipe n’est associée à un manager actif de votre établissement. Affectez d’abord un manager à une équipe.
+          </p>
+        ) : null}
         <Input
           label="Mot de passe initial"
           type="password"

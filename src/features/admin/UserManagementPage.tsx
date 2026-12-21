@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { PaginatedResult, RoleCode, UserProfile } from '../../shared/types';
-import { Alert } from '../../shared/ui/Alert';
+import type { PaginatedResult, RoleCode, TeamItem, UserProfile } from '../../shared/types';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
@@ -10,20 +9,22 @@ import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../../shared/ui/Toast';
+import { getAgentTeamOptions } from './agent-team-options';
 
 interface UserManagementPageProps {}
 
 export function UserManagementPage({}: UserManagementPageProps) {
   const messages = getMessages('fr');
   const { user } = useAuth();
+  const { toast } = useToast();
 
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(10);
   const [search, setSearch] = useState<string>('');
   const [users, setUsers] = useState<PaginatedResult<UserProfile> | null>(null);
+  const [teams, setTeams] = useState<TeamItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Create modal
   const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
@@ -32,6 +33,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const [createLastName, setCreateLastName] = useState<string>('');
   const [createEmail, setCreateEmail] = useState<string>('');
   const [createRole, setCreateRole] = useState<RoleCode>('agent');
+  const [createTeamId, setCreateTeamId] = useState<number | null>(null);
   const [createPassword, setCreatePassword] = useState<string>('');
   const [createLoading, setCreateLoading] = useState<boolean>(false);
 
@@ -73,11 +75,30 @@ export function UserManagementPage({}: UserManagementPageProps) {
   );
 
   const teamsOptions = useMemo(() => {
-    if (!users) return [];
-    return users.items
-      .filter((u) => u.teamId !== null)
-      .map((u) => ({ value: u.teamId!, label: u.teamName ?? '' }));
-  }, [users]);
+    return teams.map((t) => ({ value: String(t.id), label: t.name }));
+  }, [teams]);
+
+  const createTeamOptions = useMemo(() => {
+    return createRole === 'agent'
+      ? getAgentTeamOptions(teams, user?.organizationId ?? null)
+      : teams.map((team) => ({ value: String(team.id), label: team.name }));
+  }, [createRole, teams, user?.organizationId]);
+
+  const loadTeams = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ items: TeamItem[] }>('/admin/teams');
+      setTeams(res.items);
+    } catch (err) {
+      toast({
+        type: 'error',
+        message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      });
+    }
+  }, [messages.app.unexpectedError, toast]);
+
+  useEffect(() => {
+    void loadTeams();
+  }, [loadTeams]);
 
   const loadUsers = useCallback(async () => {
     abortRef.current?.abort();
@@ -85,7 +106,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
     abortRef.current = controller;
 
     setLoading(true);
-    setError(null);
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -108,7 +128,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
       if (isAbortError(err)) {
         return;
       }
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       if (abortRef.current === controller) {
         setLoading(false);
@@ -146,14 +166,16 @@ export function UserManagementPage({}: UserManagementPageProps) {
   };
 
   const handleCreateUser = async () => {
-    setError(null);
-    setFeedback(null);
     if (!createMatricule.trim() || !createFirstName.trim() || !createLastName.trim() || !createEmail.trim() || !createPassword.trim()) {
-      setError('Veuillez remplir tous les champs obligatoires.');
+      toast({ type: 'error', message: 'Veuillez remplir tous les champs obligatoires.' });
+      return;
+    }
+    if (createRole === 'agent' && createTeamId === null) {
+      toast({ type: 'error', message: 'Sélectionnez une équipe gérée par un manager actif de votre établissement.' });
       return;
     }
     if (createPassword.length < 8) {
-      setError('Le mot de passe initial doit contenir au moins 8 caractères.');
+      toast({ type: 'error', message: 'Le mot de passe initial doit contenir au moins 8 caractères.' });
       return;
     }
     setCreateLoading(true);
@@ -166,21 +188,24 @@ export function UserManagementPage({}: UserManagementPageProps) {
           lastName: createLastName.trim(),
           email: createEmail.trim(),
           role: createRole,
+          teamId: createTeamId,
+          timeZone: 'Europe/Paris',
           initialPassword: createPassword,
         }),
       });
-      setFeedback('Utilisateur créé avec succès.');
+      toast({ type: 'success', message: 'Utilisateur créé avec succès.' });
       setCreateModalOpen(false);
       setCreateMatricule('');
       setCreateFirstName('');
       setCreateLastName('');
       setCreateEmail('');
       setCreateRole('agent');
+      setCreateTeamId(null);
       setCreatePassword('');
       setPage(1);
       void loadUsers();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       setCreateLoading(false);
     }
@@ -189,7 +214,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const handleSaveUser = async () => {
     if (!editUser) return;
     setEditLoading(true);
-    setError(null);
     try {
       await apiRequest(`/admin/users/${editUser.id}`, {
         method: 'PATCH',
@@ -202,13 +226,13 @@ export function UserManagementPage({}: UserManagementPageProps) {
           isActive: editIsActive,
         }),
       });
-      setFeedback(messages.admin.userUpdated);
+      toast({ type: 'success', message: messages.admin.userUpdated });
       setEditModalOpen(false);
       setEditUser(null);
       setPage(1);
       void loadUsers();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       setEditLoading(false);
     }
@@ -217,18 +241,17 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const handleResetPassword = async () => {
     if (resetUserId === null) return;
     setResetLoading(true);
-    setError(null);
     try {
       await apiRequest(`/admin/users/${resetUserId}/reset-password`, {
         method: 'POST',
         body: JSON.stringify({ newPassword: resetNewPassword }),
       });
-      setFeedback(messages.admin.passwordResetSuccess);
+      toast({ type: 'success', message: messages.admin.passwordResetSuccess });
       setResetModalOpen(false);
       setResetUserId(null);
       setResetNewPassword('');
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       setResetLoading(false);
     }
@@ -237,7 +260,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
   const handleDeactivate = async () => {
     if (deactivateUserId === null) return;
     setDeactivateLoading(true);
-    setError(null);
     try {
       const user = users?.items.find((u) => u.id === deactivateUserId);
       const isActive = user ? user.isActive : true;
@@ -245,17 +267,16 @@ export function UserManagementPage({}: UserManagementPageProps) {
         method: 'PATCH',
         body: JSON.stringify({ isActive: !isActive }),
       });
-      setFeedback(
-        !isActive
-          ? messages.admin.userReactivated
-          : messages.admin.userDeleted,
-      );
+      toast({
+        type: 'success',
+        message: !isActive ? messages.admin.userReactivated : messages.admin.userDeleted,
+      });
       setDeactivateModalOpen(false);
       setDeactivateUserId(null);
       setPage(1);
       void loadUsers();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       setDeactivateLoading(false);
     }
@@ -273,11 +294,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
       render: (row) => <span>{row.firstName} {row.lastName}</span>,
     },
     {
-      key: 'email',
-      header: 'E-mail',
-      render: (row) => <span className="text-[var(--text-secondary)]">{row.email}</span>,
-    },
-    {
       key: 'role',
       header: messages.admin.userRoleLabel,
       render: (row) => <span className="text-xs font-medium">{messages.roles[row.role]}</span>,
@@ -292,21 +308,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
       ),
     },
     {
-      key: 'status',
-      header: messages.admin.userStatusLabel,
-      render: (row) => (
-        <span
-          className={`text-xs font-medium ${
-            row.isActive
-              ? 'text-[var(--status-success)]'
-              : 'text-[var(--status-error)]'
-          }`}
-        >
-          {row.isActive ? messages.admin.userActive : messages.admin.userInactive}
-        </span>
-      ),
-    },
-    {
       key: 'actions',
       header: messages.common.actions,
       align: 'right',
@@ -314,10 +315,10 @@ export function UserManagementPage({}: UserManagementPageProps) {
         const isSelf = row.id === user?.id;
         return (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setViewUser(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-            <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
+            <button type="button" onClick={() => setViewUser(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
+            <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
             {!isSelf && (
-              <button type="button" onClick={() => openResetPassword(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.resetPasswordButton}</button>
+              <button type="button" onClick={() => openResetPassword(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.resetPasswordButton}</button>
             )}
             {!isSelf && (
               <button type="button" onClick={() => openDeactivate(row.id)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium ${row.isActive ? 'border-[#fecaca] bg-[#fff1f2] text-[var(--status-error)] hover:bg-[#ffe4e6]' : 'border-[#bbf7d0] bg-[#f0fdf4] text-[var(--status-success)] hover:bg-[#dcfce7]'}`}>
@@ -346,9 +347,6 @@ export function UserManagementPage({}: UserManagementPageProps) {
         </Button>
       </div>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
-
       <div className="flex items-end gap-4">
         <Input
           label={messages.admin.searchLabel}
@@ -358,11 +356,11 @@ export function UserManagementPage({}: UserManagementPageProps) {
             setPage(1);
           }}
           placeholder={messages.admin.searchPlaceholder}
-          className="w-full md:w-64"
+          className="w-full"
         />
       </div>
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={users?.items ?? []}
@@ -572,7 +570,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 type="text"
                 value={createMatricule}
                 onChange={(e) => setCreateMatricule(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
                 required
               />
             </div>
@@ -580,8 +578,11 @@ export function UserManagementPage({}: UserManagementPageProps) {
               <label className="text-xs font-medium text-[var(--text-secondary)] block">Rôle</label>
               <select
                 value={createRole}
-                onChange={(e) => setCreateRole(e.target.value as RoleCode)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                onChange={(e) => {
+                  setCreateRole(e.target.value as RoleCode);
+                  setCreateTeamId(null);
+                }}
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
               >
                 {roleOptions.filter((r) => r.value !== 'superadmin').map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -594,7 +595,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 type="text"
                 value={createFirstName}
                 onChange={(e) => setCreateFirstName(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
                 required
               />
             </div>
@@ -604,7 +605,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 type="text"
                 value={createLastName}
                 onChange={(e) => setCreateLastName(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
                 required
               />
             </div>
@@ -614,18 +615,43 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 type="email"
                 value={createEmail}
                 onChange={(e) => setCreateEmail(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
                 required
               />
             </div>
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">Mot de passe initial</label>
-              <input
+              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                {createRole === 'agent' ? 'Équipe (manager)' : 'Équipe'}
+              </label>
+              <select
+                value={createTeamId ?? ''}
+                onChange={(e) => setCreateTeamId(e.target.value ? Number(e.target.value) : null)}
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
+                required={createRole === 'agent'}
+              >
+                <option value="">
+                  {createRole === 'agent' ? 'Sélectionnez un manager' : 'Aucune équipe'}
+                </option>
+                {createTeamOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              {createRole === 'agent' && createTeamOptions.length === 0 ? (
+                <p className="text-xs text-[var(--status-warning)]">
+                  Aucune équipe n’est associée à un manager actif de votre établissement. Affectez d’abord un manager à une équipe.
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <Input
+                label="Mot de passe initial"
                 type="password"
                 minLength={8}
                 value={createPassword}
                 onChange={(e) => setCreatePassword(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm"
+                className="w-full"
                 required
               />
             </div>

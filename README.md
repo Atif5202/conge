@@ -1,56 +1,103 @@
-# Application de Gestion des Congés
+# Gestion des Congés
 
-Application full-stack de dématérialisation des demandes, validations, soldes et calendriers de congés.
+Application de gestion des congés et absences pour les entreprises.
+Stack : React 19 + TypeScript + Express + MySQL + Tailwind CSS.
 
-## Architecture et choix techniques
-
-- **Frontend** : React 19 + TypeScript strict + Tailwind CSS, organisé par fonctionnalité (`src/features/*` et `src/shared/*`). Textes d'interface externalisés dans `src/shared/i18n/fr.ts`.
-- **Backend** : API REST Express en couches (`routes` -> `services` -> `repositories`), documentée en OpenAPI (`/api/openapi.json`).
-- **Base de données** : MySQL relationnelle via `mysql2`, avec migrations versionnées (`src/server/db/migrations.ts`), transactions InnoDB, contraintes d'intégrité référentielle et index sur `matricule`, `dates`, `status` et `user_id`.
-- **Sécurité** : Hachage `scrypt` avec sel aléatoire par utilisateur, limitation du débit, verrouillage temporaire après échecs de connexion, jetons Bearer conservés uniquement en mémoire client, RBAC vérifié côté serveur et journal d'audit.
-- **Règles métier clés** :
-  - Acquisition mensuelle configurable (2 jours/mois par défaut), cumulable sans plafond et reportée intégralement en fin d'année sans remise à zéro.
-  - Solde négatif bloqué avant envoi et à la validation.
-  - Périmètre Manager limité à son équipe uniquement ; auto-validation interdite.
-  - Notifications e-mail asynchrones envoyées à la validation et au refus avec journalisation des succès et échecs.
-
-## Variables d'environnement
-
-Copier `.env.example` vers `.env` et adapter si nécessaire :
-
-- `PORT` : port HTTP du serveur (3000 par défaut).
-- `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` : paramètres de connexion MySQL (`127.0.0.1:3306`, base `conge` par défaut).
-- `MYSQL_CONNECTION_LIMIT` : taille maximale du pool de connexions (10 par défaut).
-- `SQLITE_SOURCE_PATH` : chemin de l'ancienne base SQLite, utilisée uniquement par la commande d'import.
-- `DB_BACKUP_DIR` : dossier de destination des sauvegardes SQL.
-- `SESSION_SECRET` : clé HMAC pour les jetons de session (clé aléatoire en mémoire si absente).
-- `ADMIN_SETUP_TOKEN` : jeton aléatoire d'au moins 32 caractères, requis lors de la création du premier administrateur en production.
-- `DEFAULT_MONTHLY_ACCRUAL` : acquisition mensuelle par défaut (`2`).
-- `LOCKOUT_MAX_ATTEMPTS` / `LOCKOUT_MINUTES` : paramètres de verrouillage après échecs.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` : transport SMTP optionnel pour l'envoi réel d'e-mails.
-
-## Installation et lancement
+## Démarrage rapide (développement)
 
 ```bash
+# 1. Installer les dépendances
 npm install
-npm run dev
+
+# 2. Copier la configuration d'exemple (si vous n'avez pas déjà un fichier .env)
+cp .env.example .env
+# Ajuster les paramètres uniquement si votre environnement le nécessite.
+
+# 3. Démarrer MySQL et l'application en une commande
+npm run dev:full
+
+# L'application est accessible sur http://localhost:3000
 ```
 
-Créez la base MySQL indiquée dans `MYSQL_DATABASE`, renseignez les identifiants dans `.env`, puis lancez `npm run dev`. Les migrations du schéma sont appliquées automatiquement. Sur une base vide, l'écran d'initialisation crée uniquement le premier administrateur ; indiquez son matricule, ses coordonnées et son mot de passe. En production, renseignez aussi `ADMIN_SETUP_TOKEN` (32 caractères minimum) et saisissez-le dans l'écran initial. L'administrateur crée ensuite les autres comptes depuis l'administration. L'application est accessible sur `http://localhost:3000`.
+`npm run dev:full` réutilise MySQL s'il est déjà accessible ; sinon, il démarre
+automatiquement le service de base de données défini dans Docker Compose et
+attend qu'il soit prêt avant de lancer l'application.
 
-Pour transférer les données de l'ancienne base SQLite, exécutez `npm run migrate:sqlite` avant de démarrer l'application. L'import refuse une base MySQL qui contient déjà des données métier. Les comptes d'une base déjà existante sont conservés ; l'initialisation du premier administrateur ne s'affiche que si aucun compte n'existe.
+## Premier administrateur
 
-La commande `npm run backup` crée un dump SQL de la base MySQL configurée.
+Au premier démarrage, la base de données est vide. Accédez à `http://localhost:3000/connexion`.
+Un formulaire d'initialisation vous demande de créer le premier compte **super administrateur**.
 
-## Build et tests
+En production, définissez `ADMIN_SETUP_TOKEN` (32 caractères minimum) dans `.env` pour protéger cette étape.
+
+## Comptes de démonstration (après `npm run dev` avec seed)
+
+Les utilisateurs suivants sont créés avec le mot de passe `Conge2026!` :
+
+| Matricule | Rôle | Email |
+|-----------|------|-------|
+| MAT-0001 | Admin | marc.lefevre@organisation.local |
+| MAT-0101 | Manager (Support) | sophie.martin@organisation.local |
+| MAT-0102 | Agent (Support) | camille.laurent@organisation.local |
+| MAT-0103 | Agent (Support) | thomas.bernard@organisation.local |
+| MAT-0201 | Manager (Produit) | lucas.petit@organisation.local |
+| MAT-0202 | Agent (Produit) | nadia.moreau@organisation.local |
+| MAT-0301 | RH | claire.dubois@organisation.local |
+
+## Déploiement production (Docker)
 
 ```bash
-npm run lint
-npm run build
+# 1. Configurer l'environnement
+cp .env.example .env
+# Éditer .env : NODE_ENV=production, SESSION_SECRET (32+ chars),
+# ADMIN_SETUP_TOKEN, APP_URL, CORS_ORIGINS, MYSQL_*, SMTP_*
+
+# 2. Lancer avec Docker Compose
+docker-compose up -d
+
+# 3. Accéder à http://localhost:3000
 ```
 
-Les tests d'intégration nécessitent une base MySQL dédiée, créée séparément de `MYSQL_DATABASE`. Indiquez son nom dans `MYSQL_TEST_DATABASE`, puis lancez :
+### Variables d'environnement critiques en production
 
-```bash
-npm test
-```
+| Variable | Obligatoire | Description |
+|----------|-------------|-------------|
+| `NODE_ENV` | Oui | Doit être `production` |
+| `SESSION_SECRET` | Oui | 32+ caractères, fixé (pas de génération éphémère) |
+| `APP_URL` | Oui | URL publique de l'application |
+| `CORS_ORIGINS` | Oui | Origines autorisées (séparées par des virgules) |
+| `ADMIN_SETUP_TOKEN` | Oui | Jeton de première configuration (32+ chars) |
+| `MYSQL_*` | Oui | Connexion à la base de données |
+| `SMTP_*` | Non | Pour l'envoi d'emails de notification |
+
+## Fonctionnalités
+
+- **Agent** : demander un congé, consulter ses demandes, consulter son solde, voir le calendrier
+- **Manager** : approuver/refuser les demandes de son équipe, consulter les soldes de son équipe
+- **RH** : vue lecture seule de tous les soldes et demandes
+- **Admin** : gestion des utilisateurs, équipes, types de congé, jours fériés, soldes, configuration
+- **Super Admin** : initialisation du compte administrateur
+
+## Sécurité
+
+- Headers de sécurité (HSTS, X-Frame-Options, CSP)
+- Protection CSRF via origine CORS
+- Rate limiting sur les routes d'authentification
+- Verrouillage de compte après échecs répétés
+- Validation du contenu des fichiers uploadés (magic bytes)
+- Mots de passe hashés (scrypt)
+- Sessions avec expiration (24h)
+
+## Scripts disponibles
+
+| Script | Description |
+|--------|-------------|
+| `npm run dev` | Démarre uniquement l'application en mode développement |
+| `npm run dev:full` | Démarre MySQL si nécessaire, puis l'application |
+| `npm run start` | Démarre en production |
+| `npm run build` | Build du frontend |
+| `npm run preview` | Prévisualise le build de production |
+| `npm run lint` | Vérification TypeScript |
+| `npm run test` | Lance les tests |
+| `npm run backup` | Sauvegarde SQL de la base |
+| `npm run migrate:sqlite` | Importe une base SQLite legacy |

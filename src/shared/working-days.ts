@@ -19,6 +19,49 @@ export function isWeekendUtc(isoDate: string): boolean {
   return day === 0 || day === 6;
 }
 
+export function getNextWorkingDay(
+  afterDate: string,
+  holidayDates: Iterable<string>,
+): string | null {
+  if (!isValidIsoDate(afterDate)) {
+    return null;
+  }
+
+  const holidays = holidayDates instanceof Set ? holidayDates : new Set(holidayDates);
+  const cursor = new Date(`${afterDate}T00:00:00.000Z`);
+  cursor.setUTCDate(cursor.getUTCDate() + 1);
+  while (true) {
+    const candidate = cursor.toISOString().slice(0, 10);
+    if (!isWeekendUtc(candidate) && !holidays.has(candidate)) {
+      return candidate;
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+}
+
+export function getCurrentIsoDateInTimeZone(
+  timeZone: string,
+  referenceDate = new Date(),
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(referenceDate);
+    const year = parts.find(({ type }) => type === 'year')?.value;
+    const month = parts.find(({ type }) => type === 'month')?.value;
+    const day = parts.find(({ type }) => type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+    return referenceDate.toISOString().slice(0, 10);
+  } catch {
+    return referenceDate.toISOString().slice(0, 10);
+  }
+}
+
 export function listDatesInRangeUtc(startDate: string, endDate: string): string[] {
   if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || startDate > endDate) {
     return [];

@@ -126,7 +126,7 @@ export function NotificationsPage({}: NotificationsPageProps) {
           <button
             type="button"
             onClick={() => markAsRead(row.id)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            className="text-xs text-[var(--text-primary)] hover:text-[#374151] underline underline-offset-2"
           >
             Marquer comme lu
           </button>
@@ -162,7 +162,7 @@ export function NotificationsPage({}: NotificationsPageProps) {
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={notifications?.items ?? []}

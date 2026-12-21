@@ -18,6 +18,15 @@ import type {
 } from '../../shared/types';
 import { hashPassword } from './auth-service';
 
+function isDuplicateEntryError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'ER_DUP_ENTRY'
+  );
+}
+
 export class AdminService {
   private readonly db: Database;
   private readonly adminRepo: AdminRepository;
@@ -47,6 +56,7 @@ export class AdminService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'config_monthly_accrual_updated',
       targetType: 'app_config',
       targetId: 'monthly_accrual_days',
@@ -56,20 +66,21 @@ export class AdminService {
     return this.getConfig();
   }
 
-  async listHolidays(month?: string): Promise<HolidayItem[]> {
-    return this.adminRepo.listHolidays(month);
+  async listHolidays(month?: string, organizationId?: number): Promise<HolidayItem[]> {
+    return this.adminRepo.listHolidays(month, organizationId);
   }
 
   async createHoliday(actor: UserProfile, holidayDate: string, label: string): Promise<HolidayItem> {
-    const existing = await this.adminRepo.listHolidayDates();
+    const existing = await this.adminRepo.listHolidayDates(actor.organizationId ?? undefined);
     if (existing.includes(holidayDate)) {
       throw new ConflictError('Un jour férié existe déjà à cette date.');
     }
 
-    const created = await this.adminRepo.createHoliday(holidayDate, label);
+    const created = await this.adminRepo.createHoliday(holidayDate, label, actor.organizationId ?? null);
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'holiday_created',
       targetType: 'holiday',
       targetId: String(created.id),
@@ -80,6 +91,10 @@ export class AdminService {
   }
 
   async deleteHoliday(actor: UserProfile, holidayId: number): Promise<void> {
+    const existing = await this.adminRepo.findHolidayById(holidayId);
+    if (!existing || (actor.organizationId != null && existing.organizationId != null && existing.organizationId !== actor.organizationId)) {
+      throw new ValidationError('Jour férié introuvable.');
+    }
     const deleted = await this.adminRepo.deleteHoliday(holidayId);
     if (deleted === 0) {
       throw new ValidationError('Jour férié introuvable.');
@@ -87,6 +102,7 @@ export class AdminService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'holiday_deleted',
       targetType: 'holiday',
       targetId: String(holidayId),
@@ -102,7 +118,7 @@ export class AdminService {
     label: string,
   ): Promise<HolidayItem> {
     const existing = await this.adminRepo.findHolidayById(holidayId);
-    if (!existing) {
+    if (!existing || (actor.organizationId != null && existing.organizationId != null && existing.organizationId !== actor.organizationId)) {
       throw new NotFoundError('Jour férié introuvable.');
     }
     const dateConflict = await this.adminRepo.findHolidayByDate(holidayDate);
@@ -113,6 +129,7 @@ export class AdminService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'holiday_updated',
       targetType: 'holiday',
       targetId: String(holidayId),
@@ -122,8 +139,12 @@ export class AdminService {
     return updated;
   }
 
-  async listTeams(): Promise<TeamItem[]> {
-    return this.adminRepo.listTeams();
+  async listTeams(organizationId?: number): Promise<TeamItem[]> {
+    return this.adminRepo.listTeams(organizationId);
+  }
+
+  async getDashboardSummary(organizationId?: number) {
+    return this.adminRepo.getDashboardSummary(organizationId);
   }
 
   async createTeam(actor: UserProfile, name: string, managerUserId: number | null): Promise<TeamItem[]> {
@@ -137,24 +158,31 @@ export class AdminService {
       }
     }
 
-    try {
-      const id = await this.adminRepo.createTeam(name, managerUserId);
+    await runInTransaction(this.db, async () => {
+      let id: number;
+      try {
+        id = await this.adminRepo.createTeam(name, managerUserId, actor.organizationId ?? null);
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Une équipe porte déjà ce nom.');
+        }
+        throw error;
+      }
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'team_created',
         targetType: 'team',
         targetId: String(id),
         details: `Équipe créée : ${name}`,
         createdAtUtc: new Date().toISOString(),
       });
-    } catch {
-      throw new ConflictError('Une équipe porte déjà ce nom.');
-    }
-    return this.adminRepo.listTeams();
+    });
+    return this.adminRepo.listTeams(actor.organizationId ?? undefined);
   }
 
-  async listUsers(filter: { matricule?: string; page: number; pageSize: number }): Promise<PaginatedResult<UserProfile>> {
+  async listUsers(filter: { matricule?: string; organizationId?: number; page: number; pageSize: number }): Promise<PaginatedResult<UserProfile>> {
     return this.adminRepo.listUsers(filter);
   }
 
@@ -175,7 +203,14 @@ export class AdminService {
       throw new ConflictError('Ce matricule est déjà attribué.');
     }
 
-    if (input.teamId !== null && !(await this.adminRepo.findTeamById(input.teamId))) {
+    if (input.role === 'agent') {
+      if (input.teamId === null) {
+        throw new ValidationError('Un agent doit être associé à une équipe gérée par un manager.');
+      }
+      if (!(await this.adminRepo.isTeamAssignableToAgent(input.teamId, actor.organizationId ?? null))) {
+        throw new ValidationError('L\'équipe doit être gérée par un manager actif de votre établissement.');
+      }
+    } else if (input.teamId !== null && !(await this.adminRepo.findTeamById(input.teamId))) {
       throw new ValidationError('L\'équipe sélectionnée est introuvable.');
     }
 
@@ -192,6 +227,7 @@ export class AdminService {
           email: input.email,
           role: input.role,
           teamId: input.teamId,
+          organizationId: actor.organizationId ?? null,
           timeZone: input.timeZone,
           passwordHash,
           createdAtUtc: nowUtc,
@@ -204,6 +240,7 @@ export class AdminService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'user_created',
         targetType: 'user',
         targetId: String(newId),
@@ -227,14 +264,16 @@ export class AdminService {
       role: created.role,
       teamId: created.teamId,
       teamName: created.teamName,
+      organizationId: created.organizationId,
+      organizationName: created.organizationName,
       timeZone: created.timeZone,
       isActive: created.isActive,
       createdAtUtc: created.createdAtUtc,
     };
   }
 
-  async listAuditLogs(page: number, pageSize: number): Promise<PaginatedResult<AuditLogItem>> {
-    return this.adminRepo.listAuditLogs(page, pageSize);
+  async listAuditLogs(page: number, pageSize: number, organizationId?: number): Promise<PaginatedResult<AuditLogItem>> {
+    return this.adminRepo.listAuditLogs(page, pageSize, organizationId);
   }
 
   async updateTeam(
@@ -257,22 +296,76 @@ export class AdminService {
       }
     }
 
-    try {
-      await this.adminRepo.updateTeam(teamId, input);
+    await runInTransaction(this.db, async () => {
+      try {
+        await this.adminRepo.updateTeam(teamId, input);
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Une équipe porte déjà ce nom.');
+        }
+        throw error;
+      }
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'team_updated',
         targetType: 'team',
         targetId: String(teamId),
         details: `Mise à jour équipe #${teamId}${input.name ? ` (${input.name})` : ''}.`,
         createdAtUtc: new Date().toISOString(),
       });
-    } catch {
-      throw new ConflictError('Une équipe porte déjà ce nom.');
-    }
+    });
 
     return this.adminRepo.listTeams();
+  }
+
+  async updateTeamMembers(actor: UserProfile, teamId: number, agentUserIds: number[]): Promise<void> {
+    if (!(await this.adminRepo.findTeamById(teamId))) {
+      throw new NotFoundError('Équipe introuvable.');
+    }
+
+    const candidates = await Promise.all(
+      agentUserIds.map((userId) => this.adminRepo.findManagerCandidateById(userId)),
+    );
+    if (candidates.some((candidate) => !candidate || !candidate.isActive || candidate.role !== 'agent')) {
+      throw new ValidationError('Tous les membres sélectionnés doivent être des agents actifs.');
+    }
+
+    const nowUtc = new Date().toISOString();
+    await runInTransaction(this.db, async () => {
+      await this.adminRepo.updateTeamMembers(teamId, agentUserIds);
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
+        action: 'team_members_updated',
+        targetType: 'team',
+        targetId: String(teamId),
+        details: `Membres de l’équipe mis à jour (${agentUserIds.length} agent(s)).`,
+        createdAtUtc: nowUtc,
+      });
+    });
+  }
+
+  async deleteTeam(actor: UserProfile, teamId: number): Promise<void> {
+    const nowUtc = new Date().toISOString();
+    await runInTransaction(this.db, async () => {
+      const deleted = await this.adminRepo.deleteTeam(teamId);
+      if (deleted === 0) {
+        throw new NotFoundError('Équipe introuvable.');
+      }
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
+        action: 'team_deleted',
+        targetType: 'team',
+        targetId: String(teamId),
+        details: `Suppression de l’équipe #${teamId}.`,
+        createdAtUtc: nowUtc,
+      });
+    });
   }
 
   async updateUser(
@@ -339,6 +432,7 @@ export class AdminService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'user_updated',
         targetType: 'user',
         targetId: String(targetUserId),
@@ -361,6 +455,8 @@ export class AdminService {
       role: updated.role,
       teamId: updated.teamId,
       teamName: updated.teamName,
+      organizationId: updated.organizationId,
+      organizationName: updated.organizationName,
       timeZone: updated.timeZone,
       isActive: updated.isActive,
       createdAtUtc: updated.createdAtUtc,
@@ -389,6 +485,7 @@ export class AdminService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'user_password_reset',
       targetType: 'user',
       targetId: String(targetUserId),
@@ -431,6 +528,7 @@ export class AdminService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'approval_workflow_config_updated',
       targetType: 'app_config',
       targetId: configKey,

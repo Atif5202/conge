@@ -37,7 +37,7 @@ export function DataTable<T>({
 
   if (loading) {
     return (
-      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-white p-6">
+      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
         <div className="space-y-3" aria-busy="true" aria-label={messages.app.loading}>
           <div className="h-4 w-1/3 rounded-lg bg-[var(--bg-subtle)]" />
           <div className="h-9 w-full rounded-lg bg-[var(--bg-subtle)]" />
@@ -50,7 +50,7 @@ export function DataTable<T>({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-white p-8 text-center">
+      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center">
         <p className="text-sm text-[var(--text-secondary)]">
           {emptyMessage ?? messages.app.noData}
         </p>
@@ -59,11 +59,11 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-white overflow-hidden">
+    <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] bg-[#f9fafb]">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
               {columns.map((col) => (
                 <th
                   key={col.key}
@@ -81,7 +81,7 @@ export function DataTable<T>({
             {rows.map((row) => (
               <tr
                 key={rowKey(row)}
-                className="hover:bg-[#fafbfc] transition-colors duration-100"
+                className="hover:bg-[var(--bg-subtle)]/70 transition-colors duration-100"
               >
                 {columns.map((col) => (
                   <td
@@ -100,7 +100,7 @@ export function DataTable<T>({
       </div>
 
       {onPageChange && totalPages > 1 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] px-5 py-3 bg-[#f9fafb]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] px-5 py-3 bg-[var(--bg-subtle)]">
           <p className="text-xs text-[var(--text-secondary)] tabular-nums">
             {formatMessage(messages.app.pageSummary, { page, totalPages, total })}
           </p>

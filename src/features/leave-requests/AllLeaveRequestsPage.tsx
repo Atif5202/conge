@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, ApiRequestError, isAbortError, getAuthToken } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem, PaginatedResult } from '../../shared/types';
-import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
+import { Textarea } from '../../shared/ui/Textarea';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../../shared/ui/Toast';
 import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { LeaveRequestFilters } from './components/LeaveRequestFilters';
 import { LeaveRequestTable } from './components/LeaveRequestTable';
@@ -18,14 +19,13 @@ interface AllLeaveRequestsPageProps {}
 export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
   const messages = getMessages('fr');
   const { user, refreshProfile } = useAuth();
+  const { toast } = useToast();
 
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(10);
   const [requests, setRequests] = useState<PaginatedResult<LeaveRequestItem> | null>(null);
   const [leaveTypes, setLeaveTypes] = useState<Array<{ id: number; label: string }>>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState<string>('');
@@ -54,7 +54,6 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
 
   const handleExport = async () => {
     setExportLoading(true);
-    setError(null);
     try {
       const params = new URLSearchParams({
         page: '1',
@@ -73,14 +72,21 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
         params.set('search', search);
       }
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
       const res = await fetch(`/api/leave-requests/export?${params.toString()}`, {
         headers: {
           Authorization: `Bearer ${getAuthToken() ?? ''}`,
         },
+        signal: controller.signal,
       });
 
+      clearTimeout(timeoutId);
+
       if (!res.ok) {
-        throw new Error('Échec de l\'export.');
+        const errorText = await res.text().catch(() => '');
+        throw new Error(errorText || 'Échec de l\'export.');
       }
 
       const blob = await res.blob();
@@ -93,7 +99,11 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : messages.app.unexpectedError);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        toast({ type: 'error', message: 'L\'export a pris trop de temps. Veuillez réessayer.' });
+      } else {
+        toast({ type: 'error', message: err instanceof Error ? err.message : messages.app.unexpectedError });
+      }
     } finally {
       setExportLoading(false);
     }
@@ -104,10 +114,13 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
       type LeaveTypeResponse = { items: Array<{ id: number; code: string; label: string }> };
       const res = await apiRequest<LeaveTypeResponse>('/leave-requests/types');
       setLeaveTypes(res.items.map((t) => ({ id: t.id, label: t.label })));
-    } catch {
-      // Silent failure; edit modal will have empty type list
+    } catch (err) {
+      toast({
+        type: 'error',
+        message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
+      });
     }
-  }, []);
+  }, [messages.app.unexpectedError, toast]);
 
   const loadRequests = useCallback(async () => {
     abortRef.current?.abort();
@@ -115,7 +128,6 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
     abortRef.current = controller;
 
     setLoading(true);
-    setError(null);
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -143,13 +155,13 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
       if (isAbortError(err)) {
         return;
       }
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       if (abortRef.current === controller) {
         setLoading(false);
       }
     }
-  }, [page, pageSize, search, statusFilter, startDateFilter, endDateFilter, messages.app.unexpectedError]);
+  }, [page, pageSize, search, statusFilter, startDateFilter, endDateFilter, messages.app.unexpectedError, toast]);
 
   useEffect(() => {
     void loadLeaveTypes();
@@ -160,22 +172,22 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
   }, [loadLeaveTypes, loadRequests]);
 
   const handleCancel = async (requestId: number) => {
-    setError(null);
     try {
       const res = await apiRequest<{ request: LeaveRequestItem; refunded: boolean }>(
         `/leave-requests/${requestId}/cancel`,
         { method: 'POST' },
       );
-      setFeedback(
-        res.refunded
+      toast({
+        type: 'success',
+        message: res.refunded
           ? messages.leaveRequests.cancelRefundSuccess
           : messages.leaveRequests.cancelSuccess,
-      );
+      });
       setPage(1);
       void loadRequests();
       await refreshProfile();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     }
   };
 
@@ -194,7 +206,6 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
   const handleUpdate = async () => {
     if (!selectedRequest) return;
     setEditLoading(true);
-    setError(null);
     try {
       await apiRequest<LeaveRequestItem>(`/leave-requests/${selectedRequest.id}`, {
         method: 'PATCH',
@@ -206,13 +217,13 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
           reason: editReason,
         }),
       });
-      setFeedback(messages.leaveRequests.updateSuccess);
+      toast({ type: 'success', message: messages.leaveRequests.updateSuccess });
       setEditModalOpen(false);
       setSelectedRequest(null);
       void loadRequests();
       await refreshProfile();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       setEditLoading(false);
     }
@@ -249,9 +260,6 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
           {exportLoading ? 'Export…' : 'Exporter CSV'}
         </Button>
       </div>
-
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
       {/* Filtres partagés */}
       <LeaveRequestFilters
@@ -412,7 +420,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+              <label className="text-xs font-medium text-[var(--text-label)] block">
                 Demi-journée
               </label>
               <Select
@@ -428,18 +436,13 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Motif
-              </label>
-              <textarea
-                value={editReason}
-                onChange={(e) => setEditReason(e.target.value)}
-                rows={3}
-                className="w-full min-h-[96px] rounded-xl border bg-white px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border-[var(--border-hairline)] focus:border-[#141517]"
-                placeholder="Précisez le motif de votre absence"
-              />
-            </div>
+            <Textarea
+              label="Motif"
+              value={editReason}
+              onChange={(e) => setEditReason(e.target.value)}
+              rows={3}
+              placeholder="Précisez le motif de votre absence"
+            />
           </div>
         )}
         <div className="pt-4 flex items-center justify-end gap-2">
@@ -462,7 +465,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
             onClick={handleUpdate}
             disabled={editLoading || !selectedRequest}
           >
-            {editLoading ? 'Enregistrement...' : messages.leaveRequests.submitButton}
+            {editLoading ? 'Enregistrement...' : 'Enregistrer les modifications'}
           </Button>
         </div>
       </Modal>

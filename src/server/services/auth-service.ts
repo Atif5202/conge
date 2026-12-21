@@ -289,13 +289,22 @@ export class AuthService {
     };
   }
 
-  async requestPasswordReset(matricule: string): Promise<{ accepted: boolean; resetToken?: string }> {
+  async requestPasswordReset(matricule: string): Promise<{ accepted: boolean; emailConfigured: boolean }> {
+    const emailConfigured = Boolean(this.config.smtpHost && this.emailSender);
     const user = await this.authRepo.findUserByMatricule(matricule);
     if (!user || !user.isActive) {
-      return { accepted: true };
+      return { accepted: true, emailConfigured };
     }
 
-    const rawToken = crypto.randomBytes(6).toString('hex').toUpperCase();
+    if (!emailConfigured) {
+      logWarn('password_reset_smtp_unconfigured', {
+        userId: user.id,
+        matricule: user.matricule,
+      });
+      return { accepted: true, emailConfigured: false };
+    }
+
+    const rawToken = crypto.randomBytes(16).toString('hex').toUpperCase();
     const tokenHash = hashToken(rawToken, this.config.sessionSecret);
     const now = new Date();
     const expiresAtUtc = new Date(now.getTime() + 30 * 60_000).toISOString();
@@ -311,8 +320,9 @@ export class AuthService {
       createdAtUtc: now.toISOString(),
     });
 
-    if (this.config.smtpHost && this.emailSender) {
-      void this.emailSender({
+    if (this.emailSender) {
+      try {
+        await this.emailSender({
         to: user.email,
         subject: 'Réinitialisation de votre mot de passe — Gestion des Congés',
         bodyText: [
@@ -323,27 +333,17 @@ export class AuthService {
           '',
           'Si vous n\'êtes pas à l\'origine de cette demande, ignorez ce message.',
         ].join('\n'),
-      }).catch((err: unknown) => {
+        });
+      } catch (err: unknown) {
         logError('password_reset_email_failed', {
           userId: user.id,
           matricule: user.matricule,
           message: err instanceof Error ? err.message : String(err),
         });
-      });
+      }
     }
 
-    if (this.config.nodeEnv !== 'production' && !this.config.smtpHost) {
-      return { accepted: true, resetToken: rawToken };
-    }
-
-    if (this.config.nodeEnv === 'production' && !this.config.smtpHost) {
-      logWarn('password_reset_smtp_unconfigured', {
-        userId: user.id,
-        matricule: user.matricule,
-      });
-    }
-
-    return { accepted: true };
+    return { accepted: true, emailConfigured: true };
   }
 
   async confirmPasswordReset(matricule: string, token: string, newPassword: string): Promise<void> {

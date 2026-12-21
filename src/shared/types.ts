@@ -8,6 +8,7 @@ export type BalanceTransactionType =
   | 'monthly_credit'
   | 'request_consumption'
   | 'request_cancellation'
+  | 'manual_adjustment'
   | 'initial_seed';
 
 export interface UserProfile {
@@ -19,6 +20,8 @@ export interface UserProfile {
   role: RoleCode;
   teamId: number | null;
   teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   timeZone: string;
   isActive: boolean;
   createdAtUtc: string;
@@ -30,7 +33,18 @@ export interface TeamItem {
   managerUserId: number | null;
   managerMatricule: string | null;
   managerName: string | null;
+  managerRole: RoleCode | null;
+  managerIsActive: boolean;
   memberCount: number;
+  organizationId: number | null;
+  organizationName: string | null;
+}
+
+export interface ManagerDashboardSummary {
+  teams: TeamItem[];
+  totalAgents: number;
+  totalAvailableDays: number;
+  requestsByStatus: Record<LeaveStatus, number>;
 }
 
 export interface LeaveTypeItem {
@@ -39,12 +53,23 @@ export interface LeaveTypeItem {
   label: string;
   isActive: boolean;
   isSystem: boolean;
+  organizationId: number | null;
+  organizationName: string | null;
 }
 
 export interface HolidayItem {
   id: number;
   holidayDate: string;
   label: string;
+  organizationId: number | null;
+  organizationName: string | null;
+}
+
+export interface LeaveRequestAttachment {
+  id: number;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
 }
 
 export interface LeaveRequestItem {
@@ -54,6 +79,8 @@ export interface LeaveRequestItem {
   agentName: string;
   teamId: number | null;
   teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   leaveTypeId: number;
   leaveTypeCode: string;
   leaveTypeLabel: string;
@@ -69,6 +96,7 @@ export interface LeaveRequestItem {
   decidedAtUtc: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  attachments?: LeaveRequestAttachment[];
 }
 
 export interface BalanceSummary {
@@ -77,6 +105,8 @@ export interface BalanceSummary {
   agentName: string;
   teamId: number | null;
   teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   role: RoleCode;
   availableDays: number;
   updatedAtUtc: string;
@@ -87,6 +117,10 @@ export interface BalanceTransactionItem {
   userId: number;
   matricule: string;
   agentName: string;
+  teamId: number | null;
+  teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   leaveRequestId: number | null;
   transactionType: BalanceTransactionType;
   daysDelta: number;
@@ -134,11 +168,16 @@ export interface CalendarAbsenceItem {
   userId: number;
   matricule: string;
   agentName: string;
+  teamId: number | null;
+  teamName: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   leaveTypeLabel: string;
   startDate: string;
   endDate: string;
   halfDay: HalfDayOption;
   workingDays: number;
+  status: LeaveStatus;
 }
 
 export interface CalendarMonthData {
@@ -179,8 +218,12 @@ export interface BootstrapAdminInput {
 export interface ManualBalanceAdjustmentItem {
   id: number;
   userId: number;
+  matricule: string;
+  agentName: string;
   adjustedByUserId: number;
   adjustedByMatricule: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   daysDelta: number;
   balanceAfter: number;
   reason: string;

@@ -8,14 +8,7 @@ import {
 } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import type { RoleCode } from '../shared/types';
-
-function getDefaultPathForRole(role: RoleCode): string {
-  if (role === 'admin') return '/admin';
-  if (role === 'superadmin') return '/super-admin';
-  if (role === 'hr') return '/rh';
-  if (role === 'manager') return '/approbations';
-  return '/espace-personnel';
-}
+import { getDefaultPathForRole } from './navigation';
 import { LoginPage } from '../features/auth/LoginPage';
 import { PasswordResetForm } from '../features/auth/components/PasswordResetForm';
 import { AppShell } from './AppShell';
@@ -38,6 +31,11 @@ const LeaveCalendarPage = lazy(() =>
 const TeamApprovalsPage = lazy(() =>
   import('../features/approvals/TeamApprovalsPage').then((m) => ({
     default: m.TeamApprovalsPage,
+  })),
+);
+const ManagerDashboardPage = lazy(() =>
+  import('../features/manager/ManagerDashboardPage').then((m) => ({
+    default: m.ManagerDashboardPage,
   })),
 );
 const HrOverviewPage = lazy(() =>
@@ -75,14 +73,9 @@ const TeamManagementPage = lazy(() =>
     default: m.TeamManagementPage,
   })),
 );
-const ManualBalanceAdjustmentPage = lazy(() =>
-  import('../features/admin/ManualBalanceAdjustmentPage').then((m) => ({
-    default: m.ManualBalanceAdjustmentPage,
-  })),
-);
-const WorkflowConfigPage = lazy(() =>
-  import('../features/admin/WorkflowConfigPage').then((m) => ({
-    default: m.WorkflowConfigPage,
+const AdminCalendarPage = lazy(() =>
+  import('../features/admin/AdminCalendarPage').then((m) => ({
+    default: m.AdminCalendarPage,
   })),
 );
 
@@ -99,7 +92,7 @@ const NotificationsPage = lazy(() =>
 
 function TabFallback() {
   return (
-    <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-8 text-sm text-[var(--text-secondary)]">
+    <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-sm text-[var(--text-secondary)]">
       Chargement de la vue…
     </div>
   );
@@ -111,6 +104,7 @@ function TabFallback() {
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   if (!user) {
+    localStorage.setItem('redirectUrl', window.location.pathname + window.location.search);
     return <Navigate to="/connexion" replace />;
   }
   return <>{children}</>;
@@ -186,7 +180,30 @@ function PasswordResetRoute() {
 function RoleDefaultRedirect() {
   const { user } = useAuth();
   if (!user) return <Navigate to="/connexion" replace />;
-  return <Navigate to={getDefaultPathForRole(user.role)} replace />;
+  
+  // Check for saved redirect URL in localStorage
+  const storedUrl = typeof window !== 'undefined' ? localStorage.getItem('redirectUrl') : null;
+  if (user.role === 'manager') {
+    if (storedUrl) {
+      try {
+        localStorage.removeItem('redirectUrl');
+      } catch {
+        // The dashboard remains the manager landing page if storage is unavailable.
+      }
+    }
+    return <Navigate to={getDefaultPathForRole(user.role)} replace />;
+  }
+  if (storedUrl) {
+    try {
+      localStorage.removeItem('redirectUrl');
+      return <Navigate to={storedUrl} replace />;
+    } catch {
+      // If something goes wrong, fall back to default
+    }
+  }
+  
+  const defaultPath = getDefaultPathForRole(user.role);
+  return <Navigate to={defaultPath} replace />;
 }
 
 /**
@@ -214,6 +231,14 @@ function AppShellWithRoutes() {
             element={
               <RequireRole allowedRoles={['manager']}>
                 <TeamApprovalsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/manager"
+            element={
+              <RequireRole allowedRoles={['manager']}>
+                <ManagerDashboardPage />
               </RequireRole>
             }
           />
@@ -258,18 +283,10 @@ function AppShellWithRoutes() {
             }
           />
           <Route
-            path="/admin/balances/adjust"
+            path="/admin/calendrier"
             element={
               <RequireRole allowedRoles={['admin']}>
-                <ManualBalanceAdjustmentPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/admin/workflow-config"
-            element={
-              <RequireRole allowedRoles={['admin']}>
-                <WorkflowConfigPage />
+                <AdminCalendarPage />
               </RequireRole>
             }
           />

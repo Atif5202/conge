@@ -4,6 +4,8 @@ import {
   calculateWorkingDays,
   datesOverlap,
   formatUtcTimestampInTimeZone,
+  getNextWorkingDay,
+  getCurrentIsoDateInTimeZone,
   getMonthBoundsUtc,
   isWeekendUtc,
 } from '../src/shared/working-days';
@@ -54,6 +56,19 @@ test('calculateWorkingDays returns 0 when range has only weekends or holidays', 
     holidayDates: holidays,
   });
   assert.equal(days, 0);
+});
+
+test('getNextWorkingDay skips weekends and configured holidays', () => {
+  assert.equal(getNextWorkingDay('2026-12-24', ['2026-12-25']), '2026-12-28');
+  assert.equal(getNextWorkingDay('2026-12-26', []), '2026-12-28');
+  assert.equal(getNextWorkingDay('invalid', []), null);
+});
+
+test('getCurrentIsoDateInTimeZone uses the requested local calendar date', () => {
+  assert.equal(
+    getCurrentIsoDateInTimeZone('Asia/Tokyo', new Date('2026-12-21T23:30:00.000Z')),
+    '2026-12-22',
+  );
 });
 
 test('datesOverlap detects intersecting and boundary-touching ranges', () => {

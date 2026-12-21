@@ -72,7 +72,7 @@ function isSafeEmailAddress(email: string): boolean {
   return !/[\r\n\0<>]/.test(email) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function createSmtpTransport(config: AppEnvConfig): EmailTransport {
+export function createSmtpTransport(config: AppEnvConfig): EmailTransport {
   const transporter = config.smtpHost
     ? nodemailer.createTransport({
         host: config.smtpHost,
@@ -101,7 +101,7 @@ function createSmtpTransport(config: AppEnvConfig): EmailTransport {
     }
 
     if (!transporter) {
-      return;
+      throw new Error('Aucun transport SMTP n’est configuré pour envoyer cet e-mail.');
     }
 
     await transporter.sendMail({

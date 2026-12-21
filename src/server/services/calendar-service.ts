@@ -19,17 +19,25 @@ export class CalendarService {
       throw new ValidationError('Mois invalide (format attendu : YYYY-MM).');
     }
 
-    const holidays = await this.adminRepo.listHolidays(month);
+    const orgId = actor.organizationId ?? undefined;
+    const holidays = await this.adminRepo.listHolidays(month, orgId);
 
     let absences = [] as CalendarMonthData['absences'];
     if (actor.role === 'manager') {
-      if (actor.teamId !== null) {
-        absences = await this.leaveRepo.listApprovedAbsencesForMonth(month, { teamId: actor.teamId });
+      const managedTeams = await this.adminRepo.listManagedTeams(actor.id, actor.teamId);
+      if (managedTeams.length > 0) {
+        // Managers see pending + approved absences for their teams.
+        absences = await this.leaveRepo.listCalendarRequestsForMonth(month, {
+          teamIds: managedTeams.map((team) => team.id),
+          organizationId: orgId,
+        });
       }
     } else if (actor.role === 'agent') {
-      absences = await this.leaveRepo.listApprovedAbsencesForMonth(month, { userId: actor.id });
+      // Agents see their own approved + pending absences.
+      absences = await this.leaveRepo.listCalendarRequestsForMonth(month, { userId: actor.id, organizationId: orgId });
     } else {
-      absences = await this.leaveRepo.listApprovedAbsencesForMonth(month, {});
+      // HR/Admin see all approved absences.
+      absences = await this.leaveRepo.listCalendarRequestsForMonth(month, { organizationId: orgId }, 'approved');
     }
 
     return {

@@ -10,6 +10,7 @@ import {
   updateConfigSchema,
   updateLeaveTypeSchema,
   updateTeamSchema,
+  updateTeamMembersSchema,
   updateUserSchema,
 } from '../../shared/schemas';
 import type { LeaveStatus } from '../../shared/types';
@@ -35,7 +36,7 @@ export function createHrRouter(
       const { page, pageSize, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await balanceService.listAllBalances({ matricule, page, pageSize }));
+      res.json(await balanceService.listAllBalances({ matricule, organizationId: req.user!.organizationId ?? null, role: 'agent', page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -46,7 +47,7 @@ export function createHrRouter(
       const { page, pageSize, month, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await leaveRequestService.listAllRequests({ matricule, month, page, pageSize }));
+      res.json(await leaveRequestService.listAllRequests({ matricule, month, role: 'agent', organizationId: req.user!.organizationId ?? null, page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -57,7 +58,7 @@ export function createHrRouter(
       const { page, pageSize, month, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await balanceService.listAllTransactions({ matricule, month, page, pageSize }));
+      res.json(await balanceService.listAllTransactions({ matricule, month, organizationId: req.user!.organizationId ?? null, role: 'agent', page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -74,7 +75,7 @@ export function createHrRouter(
         rawStatus === 'cancelled'
           ? (rawStatus as LeaveStatus)
           : undefined;
-      const csv = await leaveRequestService.exportAllRequestsCsv({ matricule, month, status });
+      const csv = await leaveRequestService.exportAllRequestsCsv({ matricule, month, status, role: 'agent', organizationId: req.user!.organizationId ?? null });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="conges-export.csv"');
       res.send(csv);
@@ -96,12 +97,20 @@ export function createAdminRouter(
   const router = Router();
   const adminOnly = requireRole('admin', 'superadmin');
 
+  router.get('/dashboard-summary', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json(await adminService.getDashboardSummary(req.user!.organizationId ?? undefined));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/balances', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const { page, pageSize, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await balanceService.listAllBalances({ matricule, page, pageSize }));
+      res.json(await balanceService.listAllBalances({ matricule, organizationId: req.user!.organizationId ?? null, page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -112,7 +121,7 @@ export function createAdminRouter(
       const { page, pageSize, month, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await leaveRequestService.listAllRequests({ matricule, month, page, pageSize }));
+      res.json(await leaveRequestService.listAllRequests({ matricule, month, organizationId: req.user!.organizationId ?? null, page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -129,7 +138,7 @@ export function createAdminRouter(
         rawStatus === 'cancelled'
           ? (rawStatus as LeaveStatus)
           : undefined;
-      const csv = await leaveRequestService.exportAllRequestsCsv({ matricule, month, status });
+      const csv = await leaveRequestService.exportAllRequestsCsv({ matricule, month, status, organizationId: req.user!.organizationId ?? null });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="conges-admin-export.csv"');
       res.send(csv);
@@ -143,7 +152,7 @@ export function createAdminRouter(
       const { page, pageSize, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      res.json(await adminService.listUsers({ matricule, page, pageSize }));
+      res.json(await adminService.listUsers({ matricule, organizationId: req.user!.organizationId ?? undefined, page, pageSize }));
     } catch (error) {
       next(error);
     }
@@ -190,8 +199,8 @@ export function createAdminRouter(
     }
   });
 
-  router.get('/teams', requireAuth, adminOnly, async (_req, res) => {
-    res.json({ items: await adminService.listTeams() });
+  router.get('/teams', requireAuth, adminOnly, async (req: AuthenticatedRequest, res) => {
+    res.json({ items: await adminService.listTeams(req.user!.organizationId ?? undefined) });
   });
 
   router.post('/teams', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
@@ -218,12 +227,39 @@ export function createAdminRouter(
     }
   });
 
+  router.put('/teams/:id/members', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const teamId = Number(req.params.id);
+      if (!Number.isInteger(teamId) || teamId <= 0) {
+        throw new ValidationError('Identifiant d\'équipe invalide.');
+      }
+      const parsed = updateTeamMembersSchema.parse(req.body);
+      await adminService.updateTeamMembers(req.user!, teamId, parsed.agentUserIds);
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/teams/:id', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const teamId = Number(req.params.id);
+      if (!Number.isInteger(teamId) || teamId <= 0) {
+        throw new ValidationError('Identifiant d\'équipe invalide.');
+      }
+      await adminService.deleteTeam(req.user!, teamId);
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/holidays', requireAuth, async (req: AuthenticatedRequest, res) => {
     const month =
       typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
         ? req.query.month
         : undefined;
-    res.json({ items: await adminService.listHolidays(month) });
+    res.json({ items: await adminService.listHolidays(month, req.user?.organizationId ?? undefined) });
   });
 
   router.post('/holidays', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
@@ -303,32 +339,39 @@ export function createAdminRouter(
   router.get('/audit-logs', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
-      res.json(await adminService.listAuditLogs(page, pageSize));
+      res.json(await adminService.listAuditLogs(page, pageSize, req.user!.organizationId ?? undefined));
     } catch (error) {
       next(error);
     }
   });
 
   /* ---------- Leave Types ---------- */
-  router.get('/leave-types', requireAuth, adminOnly, async (_req, res) => {
-    res.json({ items: await leaveRequestService.listAllLeaveTypes() });
+  router.get('/leave-types', requireAuth, adminOnly, async (req: AuthenticatedRequest, res) => {
+    res.json({ items: await leaveRequestService.listAllLeaveTypes(req.user?.organizationId ?? undefined) });
   });
 
-  router.post('/leave-types', requireAuth, adminOnly, async (req, res, next) => {
+  router.post('/leave-types', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const parsed = createLeaveTypeSchema.parse(req.body);
-      const created = await leaveRequestService.createLeaveType(parsed);
+      const created = await leaveRequestService.createLeaveType({
+        ...parsed,
+        organizationId: req.user!.organizationId ?? null,
+      });
       res.status(201).json(created);
     } catch (error) {
       next(error);
     }
   });
 
-  router.patch('/leave-types/:id', requireAuth, adminOnly, async (req, res, next) => {
+  router.patch('/leave-types/:id', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const leaveTypeId = Number(req.params.id);
       if (!Number.isInteger(leaveTypeId) || leaveTypeId <= 0) {
         throw new ValidationError('Identifiant de type de congé invalide.');
+      }
+      const visible = await leaveRequestService.listAllLeaveTypes(req.user?.organizationId ?? undefined);
+      if (!visible.some((t) => t.id === leaveTypeId)) {
+        throw new ValidationError('Type de congé introuvable.');
       }
       const parsed = updateLeaveTypeSchema.parse(req.body);
       const updated = await leaveRequestService.updateLeaveType(leaveTypeId, parsed);
@@ -338,11 +381,15 @@ export function createAdminRouter(
     }
   });
 
-  router.delete('/leave-types/:id', requireAuth, adminOnly, async (req, res, next) => {
+  router.delete('/leave-types/:id', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const leaveTypeId = Number(req.params.id);
       if (!Number.isInteger(leaveTypeId) || leaveTypeId <= 0) {
         throw new ValidationError('Identifiant de type de congé invalide.');
+      }
+      const visible = await leaveRequestService.listAllLeaveTypes(req.user?.organizationId ?? undefined);
+      if (!visible.some((t) => t.id === leaveTypeId)) {
+        throw new ValidationError('Type de congé introuvable.');
       }
       await leaveRequestService.deleteLeaveType(leaveTypeId);
       res.status(204).send();

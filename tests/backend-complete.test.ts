@@ -15,6 +15,7 @@ import type {
   TeamItem,
   UserProfile,
 } from '../src/shared/types';
+import { fetchWithCsrf as fetch } from './csrf-fetch';
 
 async function startBackendTestServer(overrides: Record<string, string> = {}) {
   const db = await openTestDatabase();
@@ -39,6 +40,7 @@ async function startBackendTestServer(overrides: Record<string, string> = {}) {
       }
       sentEmails.push(payload);
     },
+    dbAvailable: true,
   });
 
 
@@ -54,8 +56,9 @@ async function startBackendTestServer(overrides: Record<string, string> = {}) {
     setFailOutbound: (next: boolean) => {
       failOutbound = next;
     },
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: () => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve, reject) => {
         server.close((err) => {
           try {
             db.close();
@@ -65,7 +68,8 @@ async function startBackendTestServer(overrides: Record<string, string> = {}) {
           if (err) reject(err);
           else resolve();
         });
-      }),
+      });
+    },
   };
 }
 
@@ -136,15 +140,14 @@ test('backend password reset sends token via email transport in production witho
       body: JSON.stringify({ matricule: 'MAT-0102' }),
     });
     assert.equal(res.status, 200);
-    const body = (await res.json()) as { accepted: boolean; resetToken?: string };
+    const body = (await res.json()) as { accepted: boolean; emailConfigured: boolean; resetToken?: string };
     assert.equal(body.accepted, true);
+    assert.equal(body.emailConfigured, true);
     assert.equal(body.resetToken, undefined);
 
-    // Wait briefly for async email dispatch microtask
-    await new Promise((r) => setTimeout(r, 30));
     assert.equal(ctx.sentEmails.length, 1);
     assert.equal(ctx.sentEmails[0].to, 'camille.laurent@organisation.local');
-    const match = ctx.sentEmails[0].bodyText.match(/([A-F0-9]{12})/);
+    const match = ctx.sentEmails[0].bodyText.match(/([A-F0-9]{32})/);
     assert.ok(match);
 
     const confirmRes = await fetch(`${ctx.baseUrl}/auth/password-reset/confirm`, {

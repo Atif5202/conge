@@ -1,12 +1,13 @@
 import { createPortal } from 'react-dom';
-import { LogOut, Menu, Plus, User, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Plus, Sun, User, X } from 'lucide-react';
 import { NotificationBell } from '../features/leave-requests/components/NotificationBell';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { getMessages } from '../shared/i18n';
+import { applyTheme, getPreferredTheme, setTheme, type ThemeMode } from '../shared/theme';
 import type { UserProfile } from '../shared/types';
 import { Button } from '../shared/ui/Button';
-import type { NavItemConfig, NavTab } from './navigation';
+import { getPathForNavTab, type NavItemConfig, type NavTab } from './navigation';
 
 interface TopHeaderProps {
   user: UserProfile;
@@ -32,16 +33,16 @@ export function TopHeader({
   onLogout,
 }: TopHeaderProps) {
   const navigate = useNavigate();
-  const location = useLocation();
   const messages = getMessages('fr');
   const activeItem = navItems.find((item) => item.id === activeTab);
   const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const [theme, setThemeMode] = useState<ThemeMode>(() => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : getPreferredTheme()));
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const handleTabClick = (tab: NavTab) => {
-    navigate(`/`);
+    navigate(getPathForNavTab(tab));
     onSelectTab(tab);
   };
 
@@ -61,12 +62,15 @@ export function TopHeader({
   };
 
   const handleLogoutClick = () => {
-    if (!window.confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
-      return;
-    }
     setUserMenuOpen(false);
     setMenuPosition(null);
     onLogout();
+  };
+
+  const handleThemeToggle = () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    setThemeMode(next);
+    setTheme(next);
   };
 
   // Close user menu when clicking outside (covers both the trigger button and the portal menu)
@@ -94,7 +98,7 @@ export function TopHeader({
               type="button"
               onClick={onToggleMobileMenu}
               aria-label="Menu"
-              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[var(--text-primary)] cursor-pointer"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -111,6 +115,15 @@ export function TopHeader({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleThemeToggle}
+              aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'}
+              title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-rail-hover)]/10 transition-colors"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <NotificationBell onOpenNotifications={() => navigate('/notifications')} />
             <div className="flex items-center gap-3">
               <button
@@ -118,9 +131,9 @@ export function TopHeader({
                 type="button"
                 onClick={handleProfileClick}
                 aria-expanded={userMenuOpen}
-                className="flex items-center gap-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 cursor-pointer hover:bg-[var(--bg-subtle-hover)] transition-colors"
+                className="flex items-center gap-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 cursor-pointer hover:brightness-95 dark:hover:brightness-110 transition-colors"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--text-primary)] text-white">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-canvas)]">
                   <User className="h-4 w-4" />
                 </div>
                 <div className="hidden sm:flex flex-col items-start">
@@ -137,7 +150,7 @@ export function TopHeader({
                 createPortal(
                   <div
                     ref={menuRef}
-                    className="fixed rounded-xl border border-[var(--border-hairline)] bg-white shadow-lg p-2 z-[60] min-w-[200px]"
+                    className="fixed rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] shadow-lg p-2 z-[60] min-w-[200px]"
                     style={{ top: menuPosition.top, left: menuPosition.left }}
                   >
                     <button
@@ -175,7 +188,7 @@ export function TopHeader({
       {mobileMenuOpen ? (
         <nav
           aria-label="Navigation mobile"
-          className="lg:hidden border-y border-[var(--border-hairline)] bg-white px-4 py-3 flex flex-wrap gap-2"
+          className="lg:hidden border-y border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 flex flex-wrap gap-2"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -185,7 +198,7 @@ export function TopHeader({
                 key={item.id}
                 type="button"
                 onClick={() => handleTabClick(item.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium cursor-pointer ${active ? 'bg-[#141517] text-white' : 'bg-[#f5f6f8] text-[var(--text-secondary)]'}`}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium cursor-pointer ${active ? 'bg-[var(--accent-primary)] text-[var(--bg-canvas)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'}`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>

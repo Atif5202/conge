@@ -13,8 +13,8 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().optional().default(''),
   MYSQL_HOST: z.string().trim().min(1).default('127.0.0.1'),
   MYSQL_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
-  MYSQL_USER: z.string().trim().min(1).default('atif'),
-  MYSQL_PASSWORD: z.string().default('incorrect'),
+  MYSQL_USER: z.string().trim().min(1).default('root'),
+  MYSQL_PASSWORD: z.string().default(''),
   MYSQL_DATABASE: z.string().trim().min(1).regex(/^[A-Za-z0-9_]+$/).default('conge'),
   MYSQL_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
   DB_BACKUP_DIR: z.string().trim().min(1).default('./data/backups'),
@@ -75,10 +75,9 @@ export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvCo
   const parsed = envSchema.parse(rawEnv);
   const rawSecret = parsed.SESSION_SECRET.trim();
   if (parsed.NODE_ENV === 'production' && rawSecret.length < 32) {
-    logWarn('security_config_warning', {
-      message:
-        'SESSION_SECRET is missing or shorter than 32 characters in production; using an ephemeral key if empty.',
-    });
+    throw new Error(
+      'SESSION_SECRET doit être défini (32 caractères minimum) en production.',
+    );
   }
   const sessionSecret = rawSecret || crypto.randomBytes(32).toString('hex');
 

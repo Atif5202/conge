@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { getPreferredTheme, setTheme, type ThemeMode } from '../../shared/theme';
 import { apiRequest } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
 import type { BootstrapStatusResponse } from '../../shared/types';
@@ -13,7 +15,8 @@ type AuthView = 'login' | 'reset';
 
 export function LoginPage() {
   const messages = getMessages('fr');
-  const { loginWithSession } = useAuth();
+  const { loginWithSession, authError } = useAuth();
+  const [theme, setThemeMode] = useState<ThemeMode>(() => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : getPreferredTheme()));
 
   const [view, setView] = useState<AuthView>('login');
   const [bootstrap, setBootstrap] = useState<BootstrapStatusResponse | null>(null);
@@ -37,9 +40,24 @@ export function LoginPage() {
     void loadBootstrapStatus();
   }, []);
 
+  const handleThemeToggle = () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    setThemeMode(next);
+    setTheme(next);
+  };
+
   return (
-    <div className="min-h-screen bg-[var(--bg-outer)] flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-4xl rounded-[28px] bg-dot-grid shadow-[0_24px_64px_-16px_rgba(20,21,23,0.18)] border border-white/70 overflow-hidden grid grid-cols-1 md:grid-cols-[0.88fr_1.12fr]">
+    <div className="min-h-screen bg-[var(--bg-outer)] flex flex-col items-center justify-center px-4 py-10 relative">
+      <button
+        type="button"
+        onClick={handleThemeToggle}
+        aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'}
+        title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+        className="absolute top-4 right-4 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
+      >
+        {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      </button>
+      <div className="w-full max-w-4xl rounded-[28px] bg-dot-grid shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] border border-[var(--border-hairline)] overflow-hidden grid grid-cols-1 md:grid-cols-[0.88fr_1.12fr]">
         <div className="bg-[#141517] text-white p-8 flex flex-col justify-between gap-8">
           <div className="space-y-6">
             <BrandMark width={28} height={24} />
@@ -61,6 +79,7 @@ export function LoginPage() {
         </div>
 
         <div className="p-6 sm:p-8 flex flex-col justify-center">
+          {authError ? <Alert tone="error">{authError}</Alert> : null}
           {bootstrap?.needsBootstrap && !bootstrap.setupAvailable ? (
             <Alert tone="error">{messages.auth.bootstrapUnavailable}</Alert>
           ) : bootstrap?.needsBootstrap ? (

@@ -13,6 +13,7 @@ import { AuthRepository } from '../src/server/repositories/auth-repository';
 import { AuthService } from '../src/server/services/auth-service';
 import type { AuthSessionResponse } from '../src/shared/types';
 import { openTestDatabase, prepareDemoAccountsForTest } from './test-database';
+import { fetchWithCsrf as fetch } from './csrf-fetch';
 
 async function startConfiguredServer(overrides: Record<string, string> = {}) {
   const db = await openTestDatabase();
@@ -32,6 +33,7 @@ async function startConfiguredServer(overrides: Record<string, string> = {}) {
 
   const { app, authService, balanceService } = createApiApp(db, config, {
     emailTransport: async () => {},
+    dbAvailable: true,
   });
 
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
@@ -46,8 +48,9 @@ async function startConfiguredServer(overrides: Record<string, string> = {}) {
     authService,
     balanceService,
     baseUrl,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: () => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve, reject) => {
         server.close((err) => {
           try {
             db.close();
@@ -57,12 +60,16 @@ async function startConfiguredServer(overrides: Record<string, string> = {}) {
           if (err) reject(err);
           else resolve();
         });
-      }),
+      });
+    },
   };
 }
 
-test('security: password reset suppresses resetToken in production and revokes active sessions on confirmation', async () => {
-  const ctx = await startConfiguredServer({ NODE_ENV: 'production' });
+test('security: password reset never returns tokens and revokes active sessions on confirmation', async () => {
+  const ctx = await startConfiguredServer({
+    NODE_ENV: 'production',
+    SMTP_HOST: 'smtp.example.test',
+  });
   try {
     // Login creates an active session
     const session = await ctx.authService.login('MAT-0102', 'ValidPass123!');
@@ -75,8 +82,13 @@ test('security: password reset suppresses resetToken in production and revokes a
       body: JSON.stringify({ matricule: 'MAT-0102' }),
     });
     assert.equal(resetRes.status, 200);
-    const resetPayload = (await resetRes.json()) as { accepted: boolean; resetToken?: string };
+    const resetPayload = (await resetRes.json()) as {
+      accepted: boolean;
+      emailConfigured: boolean;
+      resetToken?: string;
+    };
     assert.equal(resetPayload.accepted, true);
+    assert.equal(resetPayload.emailConfigured, true);
     assert.equal(resetPayload.resetToken, undefined);
 
     // Simulate out-of-band token verification in a dev instance to verify session revocation
@@ -87,14 +99,22 @@ test('security: password reset suppresses resetToken in production and revokes a
     const devConfig = loadEnvConfig({
       NODE_ENV: 'development',
       SESSION_SECRET: 'dev-secret-at-least-32-characters-long',
+      SMTP_HOST: 'smtp.example.test',
     });
-    const devAuth = new AuthService(devDb, devConfig);
+    let resetEmail = '';
+    const devAuth = new AuthService(devDb, devConfig, {
+      emailSender: async ({ bodyText }) => {
+        resetEmail = bodyText;
+      },
+    });
     const activeSession = await devAuth.login('MAT-0102', 'ValidPass123!');
     assert.ok(await devAuth.authenticateToken(activeSession.token));
 
     const devReset = await devAuth.requestPasswordReset('MAT-0102');
-    assert.ok(devReset.resetToken);
-    await devAuth.confirmPasswordReset('MAT-0102', devReset.resetToken!, 'NewSecurePass99!');
+    assert.equal(devReset.emailConfigured, true);
+    const token = resetEmail.match(/jeton temporaire \(valide 30 minutes\) : ([A-F0-9]+)/i)?.[1];
+    assert.ok(token);
+    await devAuth.confirmPasswordReset('MAT-0102', token!, 'NewSecurePass99!');
 
     // Old session token must be immediately invalidated after password reset
     assert.equal(await devAuth.authenticateToken(activeSession.token), null);
@@ -210,7 +230,7 @@ test('reliability: deep /api/health check, expired token pruning, and MySQL back
       DB_BACKUP_DIR: backupDir,
       SESSION_SECRET: 'backup-test-secret-with-32-characters',
     });
-    const { app, authService } = createApiApp(db, config);
+    const { app, authService } = createApiApp(db, config, { dbAvailable: true });
 
     // Insert an expired session and verify purgeExpiredTokens cleans it
     const authRepo = new AuthRepository(db);
@@ -236,6 +256,7 @@ test('reliability: deep /api/health check, expired token pruning, and MySQL back
     assert.equal(healthBody.db, 'ok');
 
     await new Promise<void>((resolve, reject) => {
+      server.closeAllConnections();
       server.close((err) => (err ? reject(err) : resolve()));
     });
 
@@ -250,6 +271,7 @@ test('reliability: deep /api/health check, expired token pruning, and MySQL back
       const s = app.listen(0, '127.0.0.1', async () => {
         const p = (s.address() as AddressInfo).port;
         const res = await fetch(`http://127.0.0.1:${p}/api/health`);
+        s.closeAllConnections();
         s.close(() => resolve(res.status));
       });
     });

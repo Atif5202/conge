@@ -20,10 +20,11 @@ export class NotificationRepository {
     const result = await this.db
       .prepare(`
         INSERT INTO notifications
-        (recipient_email, recipient_matricule, leave_request_id, event_type, subject, body_text, status, attempts, error_message, created_at_utc, processed_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, 'queued', 0, NULL, ?, NULL)
+        (organization_id, recipient_email, recipient_matricule, leave_request_id, event_type, subject, body_text, status, attempts, error_message, created_at_utc, processed_at_utc)
+        VALUES ((SELECT organization_id FROM leave_requests WHERE id = ?), ?, ?, ?, ?, ?, ?, 'queued', 0, NULL, ?, NULL)
       `)
       .run([
+        input.leaveRequestId,
         input.recipientEmail,
         input.recipientMatricule,
         input.leaveRequestId,

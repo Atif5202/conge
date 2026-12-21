@@ -11,13 +11,21 @@ import type {
   LeaveRequestItem,
   LeaveStatus,
   LeaveTypeItem,
+  ManagerDashboardSummary,
   PaginatedResult,
+  TeamItem,
   UserProfile,
 } from '../../shared/types';
-import { calculateWorkingDays, datesOverlap } from '../../shared/working-days';
+import {
+  calculateWorkingDays,
+  datesOverlap,
+  getCurrentIsoDateInTimeZone,
+  getNextWorkingDay,
+} from '../../shared/working-days';
 import type { NotificationService } from './notification-service';
 import fs from 'node:fs';
 import path from 'node:path';
+import { REQUESTABLE_LEAVE_TYPE_CODES } from '../../shared/leave-types';
 
 export class LeaveRequestService {
   private readonly db: Database;
@@ -36,12 +44,15 @@ export class LeaveRequestService {
     this.notificationService = notificationService;
   }
 
-  async listLeaveTypes(): Promise<LeaveTypeItem[]> {
-    return this.leaveRepo.listLeaveTypes();
+  async listLeaveTypes(organizationId?: number): Promise<LeaveTypeItem[]> {
+    return this.leaveRepo.listLeaveTypes(organizationId);
   }
 
-  async listAllLeaveTypes(): Promise<LeaveTypeItem[]> {
-    return this.leaveRepo.listAllLeaveTypes();
+  async listAllLeaveTypes(organizationId?: number): Promise<LeaveTypeItem[]> {
+    // Keep admin view org-scoped when org is known.
+    const items = await this.leaveRepo.listAllLeaveTypes();
+    if (organizationId === undefined) return items;
+    return items.filter((i) => i.organizationId === organizationId || i.organizationId === null);
   }
 
   async createLeaveType(input: {
@@ -49,6 +60,7 @@ export class LeaveRequestService {
     label: string;
     isActive: boolean;
     isSystem: boolean;
+    organizationId?: number | null;
   }): Promise<LeaveTypeItem> {
     return this.leaveRepo.createLeaveType(input);
   }
@@ -67,6 +79,7 @@ export class LeaveRequestService {
 
   async listUserRequests(input: {
     userId: number;
+    organizationId: number | null;
     month?: string;
     status?: LeaveStatus;
     search?: string;
@@ -77,6 +90,7 @@ export class LeaveRequestService {
   }): Promise<PaginatedResult<LeaveRequestItem>> {
     return this.leaveRepo.listRequests({
       userId: input.userId,
+      organizationId: input.organizationId,
       month: input.month,
       status: input.status,
       search: input.search,
@@ -88,30 +102,54 @@ export class LeaveRequestService {
   }
 
   async listTeamRequests(input: {
-    teamId: number | null;
+    teamIds: number[];
+    organizationId: number | null;
     matricule?: string;
     month?: string;
     status?: LeaveStatus;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<LeaveRequestItem>> {
-    if (input.teamId === null) {
+    if (input.teamIds.length === 0) {
       return { items: [], total: 0, page: input.page, pageSize: input.pageSize, totalPages: 1 };
     }
     return this.leaveRepo.listRequests({
-      teamId: input.teamId,
+      teamIds: input.teamIds,
+      organizationId: input.organizationId,
       matricule: input.matricule,
       month: input.month,
       status: input.status,
+      role: 'agent',
       page: input.page,
       pageSize: input.pageSize,
     });
+  }
+
+  async listManagedTeams(manager: UserProfile): Promise<TeamItem[]> {
+    return this.adminRepo.listManagedTeams(manager.id, manager.teamId);
+  }
+
+  async getManagerDashboardSummary(manager: UserProfile): Promise<ManagerDashboardSummary> {
+    const teams = await this.listManagedTeams(manager);
+    const teamIds = teams.map((team) => team.id);
+    const [agentStats, requestsByStatus] = await Promise.all([
+      this.balanceRepo.getTeamAgentBalanceStats(teamIds),
+      this.leaveRepo.countRequestsByStatusForTeams(teamIds),
+    ]);
+
+    return {
+      teams,
+      ...agentStats,
+      requestsByStatus,
+    };
   }
 
   async listAllRequests(input: {
     matricule?: string;
     month?: string;
     status?: LeaveStatus;
+    role?: 'agent' | 'manager' | 'hr' | 'admin' | 'superadmin';
+    organizationId?: number | null;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<LeaveRequestItem>> {
@@ -122,6 +160,8 @@ export class LeaveRequestService {
     matricule?: string;
     month?: string;
     status?: LeaveStatus;
+    role?: 'agent' | 'manager' | 'hr' | 'admin' | 'superadmin';
+    organizationId?: number | null;
   }): Promise<string> {
     const sanitizeCsvCell = (raw: string | number | null | undefined): string => {
       const text = raw === null || raw === undefined ? '' : String(raw);
@@ -198,12 +238,11 @@ export class LeaveRequestService {
     if (!leaveType) {
       throw new ValidationError('Type de congé invalide.');
     }
-    const allowedLeaveTypeCodes = new Set(['CONGE_PAYE', 'PERMISSION_EXCEPTIONNELLE', 'PERMISSION_MALADIE']);
-    if (!allowedLeaveTypeCodes.has(leaveType.code)) {
+    if (!REQUESTABLE_LEAVE_TYPE_CODES.has(leaveType.code)) {
       throw new ValidationError('Seuls les types Congé payé, Permission exceptionnelle et Permission maladie sont autorisés.');
     }
 
-    const holidayDates = await this.adminRepo.listHolidayDates();
+    const holidayDates = await this.adminRepo.listHolidayDates(actor.organizationId ?? undefined);
     const workingDays = calculateWorkingDays({
       startDate: input.startDate,
       endDate: input.endDate,
@@ -213,6 +252,19 @@ export class LeaveRequestService {
 
     if (workingDays <= 0) {
       throw new ValidationError(messages.leaveRequests.zeroWorkingDaysError);
+    }
+
+    const minimumStartDate = getNextWorkingDay(
+      getCurrentIsoDateInTimeZone(actor.timeZone),
+      holidayDates,
+    );
+    if (!minimumStartDate || input.startDate < minimumStartDate) {
+      throw new ValidationError('La date de début doit être au moins le jour ouvré suivant (délai de préavis d\'un jour).');
+    }
+
+    // Durée maximale par demande : 30 jours ouvrés.
+    if (workingDays > 30) {
+      throw new ValidationError(`La durée maximale d'une demande est de 30 jours ouvrés.`);
     }
 
     const activeRequests = await this.leaveRepo.listActiveRequestsForUser(actor.id);
@@ -240,6 +292,7 @@ export class LeaveRequestService {
     const requestId = await runInTransaction(this.db, async () => {
       const id = await this.leaveRepo.create({
         userId: actor.id,
+        organizationId: actor.organizationId ?? null,
         leaveTypeId: input.leaveTypeId,
         startDate: input.startDate,
         endDate: input.endDate,
@@ -272,6 +325,7 @@ export class LeaveRequestService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'leave_request_created',
         targetType: 'leave_request',
         targetId: String(id),
@@ -325,7 +379,7 @@ export class LeaveRequestService {
       throw new ValidationError('Type de congé invalide.');
     }
 
-    const holidayDates = await this.adminRepo.listHolidayDates();
+    const holidayDates = await this.adminRepo.listHolidayDates(actor.organizationId ?? undefined);
     const workingDays = calculateWorkingDays({
       startDate,
       endDate,
@@ -335,6 +389,21 @@ export class LeaveRequestService {
 
     if (workingDays <= 0) {
       throw new ValidationError(messages.leaveRequests.zeroWorkingDaysError);
+    }
+
+    // Délai de préavis : la date de début doit être au moins 1 jour ouvré dans le futur.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+    if (startDate < tomorrowStr) {
+      throw new ValidationError('La date de début doit être au moins le jour ouvré suivant (délai de préavis d\'un jour).');
+    }
+
+    // Durée maximale par demande : 30 jours ouvrés.
+    if (workingDays > 30) {
+      throw new ValidationError(`La durée maximale d'une demande est de 30 jours ouvrés.`);
     }
 
     const activeRequests = await this.leaveRepo.listActiveRequestsForUser(actor.id);
@@ -383,6 +452,7 @@ export class LeaveRequestService {
     await this.adminRepo.insertAuditLog({
       actorUserId: actor.id,
       actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
       action: 'leave_request_updated',
       targetType: 'leave_request',
       targetId: String(requestId),
@@ -456,6 +526,7 @@ export class LeaveRequestService {
       await this.adminRepo.insertAuditLog({
         actorUserId: actor.id,
         actorMatricule: actor.matricule,
+      organizationId: actor.organizationId ?? null,
         action: 'leave_request_cancelled',
         targetType: 'leave_request',
         targetId: String(existing.id),
@@ -488,7 +559,11 @@ export class LeaveRequestService {
       throw new ForbiddenError('Un manager ne peut pas valider ou refuser sa propre demande.');
     }
 
-    if (manager.teamId === null || existing.teamId !== manager.teamId) {
+    const managedTeams = await this.listManagedTeams(manager);
+    if (
+      existing.teamId === null ||
+      !managedTeams.some((team) => team.id === existing.teamId)
+    ) {
       throw new ForbiddenError('Vous ne pouvez traiter que les demandes des agents de votre équipe.');
     }
 
@@ -510,7 +585,7 @@ export class LeaveRequestService {
     const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
 
     const remainingBalance = await runInTransaction(this.db, async () => {
-      let balanceAfter = await this.balanceRepo.getBalanceForUser(existing.userId);
+      let balanceAfter = await this.balanceRepo.getBalanceForUserForUpdate(existing.userId);
 
       if (decision === 'approve') {
         if (balanceAfter < existing.workingDays) {
@@ -542,7 +617,7 @@ export class LeaveRequestService {
         });
       }
 
-      await this.leaveRepo.updateStatus({
+      const updatedCount = await this.leaveRepo.updateStatusIfPending({
         requestId: existing.id,
         status: nextStatus,
         decisionComment: trimmedComment.length > 0 ? trimmedComment : null,
@@ -550,6 +625,9 @@ export class LeaveRequestService {
         decidedAtUtc: nowUtc,
         updatedAtUtc: nowUtc,
       });
+      if (updatedCount !== 1) {
+        throw new ConflictError('Cette demande a déjà été traitée.');
+      }
 
       await this.adminRepo.insertAuditLog({
         actorUserId: manager.id,

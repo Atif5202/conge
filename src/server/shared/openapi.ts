@@ -58,14 +58,23 @@ export function buildOpenApiSpec() {
       '/leave-requests/{id}/cancel': {
         post: { summary: 'Annuler sa demande (recrédit automatique si elle était validée)', responses: { '200': { description: 'Demande annulée' } } },
       },
+      '/approvals/summary': {
+        get: { summary: 'Statistiques manager des équipes, agents, soldes et demandes', responses: { '200': { description: 'Synthèse manager' } } },
+      },
+      '/approvals/teams': {
+        get: { summary: 'Liste des équipes rattachées au manager', responses: { '200': { description: 'Équipes gérées' } } },
+      },
       '/approvals/requests': {
-        get: { summary: 'Demandes des agents de l\'équipe du manager uniquement', responses: { '200': { description: 'Demandes équipe' } } },
+        get: { summary: 'Demandes des agents de toutes les équipes gérées par le manager', responses: { '200': { description: 'Demandes équipe' } } },
       },
       '/approvals/balances': {
-        get: { summary: 'Soldes et historique des agents de l\'équipe du manager uniquement', responses: { '200': { description: 'Soldes équipe' } } },
+        get: { summary: 'Soldes paginés des agents de toutes les équipes gérées par le manager', responses: { '200': { description: 'Soldes équipe' } } },
+      },
+      '/approvals/history': {
+        get: { summary: 'Historique paginé des mouvements des agents des équipes gérées par le manager', responses: { '200': { description: 'Historique équipe' } } },
       },
       '/approvals/requests/{id}/decision': {
-        post: { summary: 'Valider ou refuser une demande de son équipe avec commentaire et notification e-mail', responses: { '200': { description: 'Décision enregistrée' } } },
+        post: { summary: 'Valider ou refuser une demande de toute équipe gérée par le manager', responses: { '200': { description: 'Décision enregistrée' } } },
       },
       '/calendar': {
         get: { summary: 'Calendrier mensuel : jours fériés et absences équipe (pour manager)', responses: { '200': { description: 'Données calendrier' } } },
@@ -84,6 +93,9 @@ export function buildOpenApiSpec() {
       },
       '/admin/balances': {
         get: { summary: 'Admin : soldes de tous les agents (lecture seule, pas de modification manuelle)', responses: { '200': { description: 'Soldes' } } },
+      },
+      '/admin/dashboard-summary': {
+        get: { summary: 'Admin : métriques agrégées du tableau de bord', responses: { '200': { description: 'Synthèse des agents, demandes et types de congé' } } },
       },
       '/admin/requests': {
         get: { summary: 'Admin : liste complète des demandes avec matricule et filtre mois', responses: { '200': { description: 'Demandes' } } },
@@ -104,6 +116,10 @@ export function buildOpenApiSpec() {
       },
       '/admin/teams/{id}': {
         patch: { summary: 'Admin : renommer ou réaffecter le manager d\'une équipe', responses: { '200': { description: 'Équipe mise à jour' } } },
+        delete: { summary: 'Admin : supprimer une équipe vide', responses: { '204': { description: 'Supprimée' }, '409': { description: 'L’équipe contient encore des utilisateurs' } } },
+      },
+      '/admin/teams/{id}/members': {
+        put: { summary: 'Admin : remplacer les agents membres d’une équipe', responses: { '204': { description: 'Membres mis à jour' } } },
       },
       '/admin/holidays': {
         get: { summary: 'Liste des jours fériés', responses: { '200': { description: 'Jours fériés' } } },

@@ -41,7 +41,7 @@ export function NotificationBell({ onOpenNotifications }: NotificationBellProps)
 
   const badge = unreadCount > 0 ? (
     <span
-      className={`absolute top-0 right-0 flex h-5 w-5 items-center justify-center rounded-full bg-[#141517] text-white text-[10px] font-bold ${unreadCount > 9 ? 'w-6' : ''}`}
+      className={`absolute top-0 right-0 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--bg-canvas)] text-[10px] font-bold ${unreadCount > 9 ? 'w-6' : ''}`}
     >
       {unreadCount > 9 ? '9+' : unreadCount}
     </span>
@@ -59,7 +59,7 @@ export function NotificationBell({ onOpenNotifications }: NotificationBellProps)
       {badge}
       {loading && (
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="h-4 w-4 rounded-full border-2 border-[#141517] border-t-transparent animate-spin" />
+          <span className="h-4 w-4 rounded-full border-2 border-[var(--accent-primary)] border-t-transparent animate-spin" />
         </span>
       )}
     </button>

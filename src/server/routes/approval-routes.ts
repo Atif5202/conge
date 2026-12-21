@@ -15,6 +15,22 @@ export function createApprovalRouter(
   const router = Router();
   const managerOnly = requireRole('manager');
 
+  router.get('/summary', requireAuth, managerOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json(await leaveRequestService.getManagerDashboardSummary(req.user!));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/teams', requireAuth, managerOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json({ items: await leaveRequestService.listManagedTeams(req.user!) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/requests', requireAuth, managerOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const { page, pageSize, month, matricule } = parsePaginationParams(
@@ -29,8 +45,10 @@ export function createApprovalRouter(
           ? (rawStatus as LeaveStatus)
           : undefined;
 
+      const managedTeams = await leaveRequestService.listManagedTeams(req.user!);
       const result = await leaveRequestService.listTeamRequests({
-        teamId: req.user!.teamId,
+        teamIds: managedTeams.map((team) => team.id),
+        organizationId: req.user!.organizationId ?? null,
         matricule,
         month,
         status,
@@ -48,12 +66,10 @@ export function createApprovalRouter(
       const { page, pageSize, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      if (req.user!.teamId === null) {
-        res.json({ items: [], total: 0, page, pageSize, totalPages: 1 });
-        return;
-      }
+      const managedTeams = await leaveRequestService.listManagedTeams(req.user!);
       const result = await balanceService.listTeamBalances({
-        teamId: req.user!.teamId,
+        teamIds: managedTeams.map((team) => team.id),
+        organizationId: req.user!.organizationId ?? null,
         matricule,
         page,
         pageSize,
@@ -69,12 +85,11 @@ export function createApprovalRouter(
       const { page, pageSize, month, matricule } = parsePaginationParams(
         req.query as Record<string, unknown>,
       );
-      if (req.user!.teamId === null) {
-        res.json({ items: [], total: 0, page, pageSize, totalPages: 1 });
-        return;
-      }
+      const managedTeams = await leaveRequestService.listManagedTeams(req.user!);
       const result = await balanceService.listTeamTransactions({
-        teamId: req.user!.teamId,
+        teamIds: managedTeams.map((team) => team.id),
+        organizationId: req.user!.organizationId ?? null,
+        includeUserId: req.user!.id,
         matricule,
         month,
         page,

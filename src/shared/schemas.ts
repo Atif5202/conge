@@ -83,9 +83,8 @@ export const processApprovalSchema = z.object({
   comment: z
     .string()
     .trim()
-    .max(400, 'Le commentaire ne doit pas dépasser 400 caractères')
-    .optional()
-    .default(''),
+    .min(1, 'Un commentaire est obligatoire pour toute décision.')
+    .max(400, 'Le commentaire ne doit pas dépasser 400 caractères'),
 });
 
 export const createUserSchema = z.object({
@@ -97,6 +96,9 @@ export const createUserSchema = z.object({
   teamId: z.number().int().positive().nullable(),
   timeZone: z.string().trim().min(2).max(64).default('Europe/Paris'),
   initialPassword: passwordSchema,
+}).refine((input) => input.role !== 'agent' || input.teamId !== null, {
+  message: 'Un agent doit être associé à une équipe gérée par un manager.',
+  path: ['teamId'],
 });
 
 export const createHolidaySchema = z.object({
@@ -155,6 +157,13 @@ export const updateTeamSchema = z
     message: 'Au moins un champ à mettre à jour est requis',
   });
 
+export const updateTeamMembersSchema = z.object({
+  agentUserIds: z.array(z.number().int().positive()).max(500).refine(
+    (ids) => new Set(ids).size === ids.length,
+    'Un agent ne peut être sélectionné qu’une seule fois.',
+  ),
+});
+
 export const createLeaveTypeSchema = z.object({
   code: z.string().trim().min(2, 'Le code doit contenir au moins 2 caractères').max(64).regex(/^[A-Z0-9_]+$/, 'Le code ne peut contenir que des lettres majuscules, chiffres et underscores'),
   label: z.string().trim().min(2, 'Le libellé est requis').max(128),
@@ -172,7 +181,12 @@ export const updateLeaveTypeSchema = z.object({
 
 export const manualBalanceAdjustmentSchema = z.object({
   userId: z.number().int().positive('Identifiant utilisateur invalide'),
-  daysDelta: z.number().refine((v) => v !== 0, 'Le delta doit être différent de zéro'),
+  daysDelta: z
+    .number()
+    .finite()
+    .min(-365, 'Le delta ne peut pas dépasser 365 jours')
+    .max(365, 'Le delta ne peut pas dépasser 365 jours')
+    .refine((v) => v !== 0, 'Le delta doit être différent de zéro'),
   reason: z.string().trim().min(3, 'Le motif doit contenir au moins 3 caractères').max(512),
 });
 

@@ -1,8 +1,36 @@
-import { Calendar, CheckSquare, Clock3, FileText, History, Shield, Settings, Users, type LucideIcon } from 'lucide-react';
+import { Calendar, CheckSquare, FileText, History, LayoutDashboard, Shield, Users, type LucideIcon } from 'lucide-react';
 import { getMessages } from '../shared/i18n';
 import type { RoleCode } from '../shared/types';
 
-export type NavTab = 'my-space' | 'calendar' | 'approvals' | 'hr' | 'admin' | 'my-requests' | 'super-admin' | 'admin-users' | 'admin-leave-types' | 'admin-teams' | 'admin-balance-adjust' | 'admin-workflow' | 'admin-dashboard';
+export type NavTab = 'my-space' | 'my-requests' | 'calendar' | 'manager-dashboard' | 'approvals' | 'hr' | 'admin' | 'super-admin' | 'admin-users' | 'admin-leave-types' | 'admin-teams' | 'admin-calendar' | 'admin-dashboard';
+
+const TAB_TO_PATH: Record<NavTab, string> = {
+  'my-space': '/espace-personnel',
+  'my-requests': '/mes-demandes',
+  calendar: '/calendrier',
+  'manager-dashboard': '/manager',
+  approvals: '/approbations',
+  hr: '/rh',
+  admin: '/admin',
+  'admin-users': '/admin/users',
+  'admin-leave-types': '/admin/leave-types',
+  'admin-teams': '/admin/teams',
+  'admin-calendar': '/admin/calendrier',
+  'admin-dashboard': '/admin',
+  'super-admin': '/super-admin',
+};
+
+export function getPathForNavTab(tab: NavTab): string {
+  return TAB_TO_PATH[tab];
+}
+
+export function getDefaultPathForRole(role: RoleCode): string {
+  if (role === 'admin') return '/admin';
+  if (role === 'superadmin') return '/super-admin';
+  if (role === 'hr') return '/rh';
+  if (role === 'manager') return '/manager';
+  return '/espace-personnel';
+}
 
 export interface NavItemConfig {
   id: NavTab;
@@ -20,6 +48,7 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
   const isSuperAdmin = role === 'superadmin';
 
   const items: NavItemConfig[] = [
+    { id: 'manager-dashboard', label: messages.nav.managerDashboard, icon: LayoutDashboard, visible: isManager },
     { id: 'my-space', label: messages.nav.mySpace, icon: FileText, visible: isEmployee },
     { id: 'my-requests', label: messages.nav.myRequests, icon: History, visible: isEmployee },
     { id: 'calendar', label: messages.nav.calendar, icon: Calendar, visible: isEmployee },
@@ -31,8 +60,7 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
     { id: 'admin-users', label: messages.nav.adminUsers, icon: Users, visible: isAdmin },
     { id: 'admin-leave-types', label: messages.nav.adminLeaveTypes, icon: FileText, visible: isAdmin },
     { id: 'admin-teams', label: messages.nav.adminTeams, icon: Users, visible: isAdmin },
-    { id: 'admin-balance-adjust', label: messages.nav.adminBalanceAdjust, icon: Clock3, visible: isAdmin },
-    { id: 'admin-workflow', label: messages.nav.adminWorkflow, icon: CheckSquare, visible: isAdmin },
+    { id: 'admin-calendar', label: messages.nav.adminCalendar, icon: Calendar, visible: isAdmin },
 
     { id: 'super-admin', label: messages.nav.superAdmin, icon: Shield, visible: isSuperAdmin },
   ];

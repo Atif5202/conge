@@ -140,7 +140,7 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
           <button
             type="button"
             onClick={() => openEdit(row)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-white text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
             {messages.admin.editHolidayButton}
           </button>
@@ -180,7 +180,7 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable
           columns={columns}
           rows={holidays}

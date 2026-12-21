@@ -1,6 +1,13 @@
+import crypto from 'node:crypto';
 import type { Database } from './connection';
 import { getCurrentYearMonthUtc } from '../../shared/working-days';
 import { runInTransaction } from './connection';
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
 
 const SEEDED_ROLES = [
   ['agent', 'Agent'],
@@ -135,6 +142,7 @@ export async function seedDatabase(
   const existingUserCount = Number((existingUserCountRow as { count: number })?.count ?? 0);
   const now = new Date().toISOString();
   const currentPeriod = getCurrentYearMonthUtc();
+  let defaultOrgId: number;
 
   await runInTransaction(db, async () => {
     for (const [code, label] of SEEDED_ROLES) {
@@ -144,20 +152,52 @@ export async function seedDatabase(
       }
     }
 
+    // Crée l'organisation par défaut si elle n'existe pas encore.
+    const defaultOrg = await db
+      .prepare("SELECT id FROM organizations WHERE code = 'DEFAULT'")
+      .get();
+    if (!defaultOrg) {
+      const orgResult = await db.prepare(
+        'INSERT INTO organizations (name, code, slug, is_active, created_at_utc) VALUES (?, ?, ?, 1, ?)',
+      ).run(['Organisation par défaut', 'DEFAULT', 'default-org', now]);
+      defaultOrgId = Number(orgResult.lastInsertRowid);
+    } else {
+      defaultOrgId = Number(defaultOrg.id);
+    }
+
+    // Lie toutes les lignes existantes à l'organisation par défaut.
+    await db.prepare("UPDATE users SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE teams SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE leave_requests SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE leave_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE balance_transactions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE notifications SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE audit_logs SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE sessions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE password_resets SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE leave_types SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE holidays SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE leave_request_attachments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE leave_type_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE manual_balance_adjustments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+    await db.prepare("UPDATE approval_workflow_config SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+
     // Les 3 types de congé par défaut sont toujours créés s'ils n'existent pas,
     // même si d'autres types sont déjà présents en base.
     const insertLeaveType = db.prepare(
-      'INSERT INTO leave_types (code, label, is_active, is_system) VALUES (?, ?, 1, 1) ON DUPLICATE KEY UPDATE is_system = 1',
+      'INSERT INTO leave_types (code, label, is_active, is_system, organization_id) VALUES (?, ?, 1, 1, ?) ON DUPLICATE KEY UPDATE is_system = 1',
     );
     for (const [code, label] of SEEDED_LEAVE_TYPES) {
-      await insertLeaveType.run([code, label]);
+      await insertLeaveType.run([code, label, defaultOrgId]);
     }
 
     const holidayCount = await db.prepare('SELECT COUNT(*) AS count FROM holidays').get();
     if (Number(holidayCount?.count ?? 0) === 0) {
-      const insertHoliday = db.prepare('INSERT INTO holidays (holiday_date, label) VALUES (?, ?)');
+      const insertHoliday = db.prepare(
+        'INSERT INTO holidays (holiday_date, label, organization_id) VALUES (?, ?, ?)',
+      );
       for (const [holidayDate, label] of SEEDED_HOLIDAYS) {
-        await insertHoliday.run([holidayDate, label]);
+        await insertHoliday.run([holidayDate, label, defaultOrgId]);
       }
     }
 
@@ -195,56 +235,58 @@ export async function seedDatabase(
       return Number((row as { id: number })?.id);
     };
 
-    const insertTeam = db.prepare('INSERT INTO teams (name, manager_user_id) VALUES (?, NULL)');
-    const supportTeamResult = await insertTeam.run(['Support Client']);
+    const insertTeam = db.prepare('INSERT INTO teams (name, manager_user_id, organization_id) VALUES (?, NULL, ?)');
+    const supportTeamResult = await insertTeam.run(['Support Client', defaultOrgId]);
     const supportTeamId = supportTeamResult.lastInsertRowid;
-    const productTeamResult = await insertTeam.run(['Produit & Ingénierie']);
+    const productTeamResult = await insertTeam.run(['Produit & Ingénierie', defaultOrgId]);
     const productTeamId = productTeamResult.lastInsertRowid;
 
+    const DEMO_PASSWORD = hashPassword('Conge2026!');
+
     const insertUser = db.prepare(`
-      INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc)
-      VALUES (?, ?, ?, ?, ?, ?, 'Europe/Paris', NULL, 1, ?)
+      INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, organization_id, time_zone, password_hash, is_active, created_at_utc)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'Europe/Paris', ?, 1, ?)
     `);
 
     const adminResult = await insertUser.run([
       'MAT-0001', 'Marc', 'Lefèvre', 'marc.lefevre@organisation.local',
-      await getRoleId('admin'), null, now,
+      await getRoleId('admin'), null, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const adminId = adminResult.lastInsertRowid;
 
     const managerSupportResult = await insertUser.run([
       'MAT-0101', 'Sophie', 'Martin', 'sophie.martin@organisation.local',
-      await getRoleId('manager'), supportTeamId, now,
+      await getRoleId('manager'), supportTeamId, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const managerSupportId = managerSupportResult.lastInsertRowid;
 
     const agentCamilleResult = await insertUser.run([
       'MAT-0102', 'Camille', 'Laurent', 'camille.laurent@organisation.local',
-      await getRoleId('agent'), supportTeamId, now,
+      await getRoleId('agent'), supportTeamId, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const agentCamilleId = agentCamilleResult.lastInsertRowid;
 
     const agentThomasResult = await insertUser.run([
       'MAT-0103', 'Thomas', 'Bernard', 'thomas.bernard@organisation.local',
-      await getRoleId('agent'), supportTeamId, now,
+      await getRoleId('agent'), supportTeamId, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const agentThomasId = agentThomasResult.lastInsertRowid;
 
     const managerProductResult = await insertUser.run([
       'MAT-0201', 'Lucas', 'Petit', 'lucas.petit@organisation.local',
-      await getRoleId('manager'), productTeamId, now,
+      await getRoleId('manager'), productTeamId, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const managerProductId = managerProductResult.lastInsertRowid;
 
     const agentNadiaResult = await insertUser.run([
       'MAT-0202', 'Nadia', 'Moreau', 'nadia.moreau@organisation.local',
-      await getRoleId('agent'), productTeamId, now,
+      await getRoleId('agent'), productTeamId, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const agentNadiaId = agentNadiaResult.lastInsertRowid;
 
     const hrClaireResult = await insertUser.run([
       'MAT-0301', 'Claire', 'Dubois', 'claire.dubois@organisation.local',
-      await getRoleId('hr'), null, now,
+      await getRoleId('hr'), null, defaultOrgId, DEMO_PASSWORD, now,
     ]);
     const hrClaireId = hrClaireResult.lastInsertRowid;
 
@@ -271,47 +313,47 @@ export async function seedDatabase(
     ];
 
     const insertBalance = db.prepare(
-      'INSERT INTO leave_balances (user_id, available_days, updated_at_utc) VALUES (?, ?, ?)',
+      'INSERT INTO leave_balances (user_id, organization_id, available_days, updated_at_utc) VALUES (?, ?, ?, ?)',
     );
     const insertTx = db.prepare(`
       INSERT INTO balance_transactions
-      (user_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
-      VALUES (?, NULL, 'initial_seed', ?, ?, NULL, 'Solde initial reporté', ?, ?)
+      (user_id, organization_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
+      VALUES (?, ?, NULL, 'initial_seed', ?, ?, NULL, 'Solde initial reporté', ?, ?)
     `);
 
     for (const [userId, days] of initialBalances) {
-      await insertBalance.run([userId, days, now]);
-      await insertTx.run([userId, days, days, adminId, now]);
+      await insertBalance.run([userId, defaultOrgId, days, now]);
+      await insertTx.run([userId, defaultOrgId, days, days, adminId, now]);
     }
 
     const insertRequest = db.prepare(`
       INSERT INTO leave_requests
-      (user_id, leave_type_id, start_date, end_date, half_day, working_days, reason, status, decision_comment, decided_by_user_id, decided_at_utc, created_at_utc, updated_at_utc)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (user_id, organization_id, leave_type_id, start_date, end_date, half_day, working_days, reason, status, decision_comment, decided_by_user_id, decided_at_utc, created_at_utc, updated_at_utc)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     await insertRequest.run([
-      agentCamilleId, cpTypeId, '2026-12-21', '2026-12-24',
+      agentCamilleId, defaultOrgId, cpTypeId, '2026-12-21', '2026-12-24',
       'none', 4, "Congés de fin d'année en famille",
       'pending', null, null, null, now, now,
     ]);
 
     const approvedReqResult = await insertRequest.run([
-      agentThomasId, rttTypeId, '2026-12-17', '2026-12-18',
+      agentThomasId, defaultOrgId, rttTypeId, '2026-12-17', '2026-12-18',
       'none', 2, 'Rendez-vous personnels',
       'approved', 'Validé pour l\'équipe Support.', managerSupportId, now, now, now,
     ]);
     const approvedReqId = approvedReqResult.lastInsertRowid;
 
-    await db.prepare('UPDATE leave_balances SET available_days = available_days - 2 WHERE user_id = ?').run([agentThomasId]);
+    await db.prepare('UPDATE leave_balances SET available_days = available_days - 2, organization_id = ? WHERE user_id = ?').run([defaultOrgId, agentThomasId]);
     await db.prepare(`
       INSERT INTO balance_transactions
-      (user_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
-      VALUES (?, ?, 'request_consumption', -2, 14, NULL, 'Décompte congé validé', ?, ?)
-    `).run([agentThomasId, approvedReqId, managerSupportId, now]);
+      (user_id, organization_id, leave_request_id, transaction_type, days_delta, balance_after, period_key, description, created_by_user_id, created_at_utc)
+      VALUES (?, ?, ?, 'request_consumption', -2, 14, NULL, 'Décompte congé validé', ?, ?)
+    `).run([agentThomasId, defaultOrgId, approvedReqId, managerSupportId, now]);
 
     await insertRequest.run([
-      agentNadiaId, cpTypeId, '2026-12-28', '2026-12-30',
+      agentNadiaId, defaultOrgId, cpTypeId, '2026-12-28', '2026-12-30',
       'none', 3, 'Déplacement familial',
       'pending', null, null, null, now, now,
     ]);

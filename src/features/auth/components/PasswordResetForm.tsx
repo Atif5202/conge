@@ -26,19 +26,18 @@ export function PasswordResetForm({ onBackToLogin, onResetComplete }: PasswordRe
     setInfo(null);
     setSubmitting(true);
     try {
-      const res = await apiRequest<{ accepted: boolean; resetToken?: string }>(
+      const res = await apiRequest<{ accepted: boolean; emailConfigured: boolean }>(
         '/auth/password-reset/request',
         {
           method: 'POST',
           body: JSON.stringify({ matricule }),
         },
       );
-      if (res.resetToken) {
-        setToken(res.resetToken);
-        setInfo(`${messages.auth.resetRequestedInfo} Jeton généré : ${res.resetToken}`);
-      } else {
-        setInfo(messages.auth.resetRequestedInfo);
+      if (!res.emailConfigured) {
+        setInfo(messages.auth.resetEmailUnavailable);
+        return;
       }
+      setInfo(messages.auth.resetRequestedInfo);
       setStep('confirm');
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);

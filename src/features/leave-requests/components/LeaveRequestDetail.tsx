@@ -15,6 +15,24 @@ export function LeaveRequestDetail({ request }: LeaveRequestDetailProps) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1">
           <span className="text-xs text-[var(--text-secondary)]">
+            Agent
+          </span>
+          <span className="text-sm font-medium text-[var(--text-primary)]">
+            {request.agentName} ({request.matricule})
+          </span>
+        </div>
+        {request.teamName ? (
+          <div className="space-y-1">
+            <span className="text-xs text-[var(--text-secondary)]">
+              Équipe
+            </span>
+            <span className="text-sm text-[var(--text-primary)]">
+              {request.teamName}
+            </span>
+          </div>
+        ) : null}
+        <div className="space-y-1">
+          <span className="text-xs text-[var(--text-secondary)]">
             {messages.leaveRequests.modalType}
           </span>
           <span className="text-sm font-medium text-[var(--text-primary)]">
@@ -80,6 +98,44 @@ export function LeaveRequestDetail({ request }: LeaveRequestDetailProps) {
           {request.reason}
         </p>
       </div>
+
+      {request.attachments && request.attachments.length > 0 ? (
+        <div className="space-y-1">
+          <span className="text-xs text-[var(--text-secondary)]">Pièces jointes</span>
+          <ul className="text-sm text-[var(--text-primary)] list-disc list-inside space-y-0.5">
+            {request.attachments.map((a) => (
+              <li key={a.id}>
+                {a.originalName}{' '}
+                <span className="text-[var(--text-muted)] text-xs">
+                  ({Math.round(a.sizeBytes / 1024)} Ko)
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {(request.decisionComment || request.decidedByName || request.decidedAtUtc) && (
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 space-y-2">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">Décision</p>
+          {request.decidedByName ? (
+            <p className="text-sm text-[var(--text-primary)]">
+              Par {request.decidedByName}
+              {request.decidedByMatricule ? ` (${request.decidedByMatricule})` : ''}
+            </p>
+          ) : null}
+          {request.decidedAtUtc ? (
+            <p className="text-sm text-[var(--text-primary)] font-mono-tabular">
+              Le {formatIsoDateLabel(request.decidedAtUtc)}
+            </p>
+          ) : null}
+          {request.decisionComment ? (
+            <p className="text-sm text-[var(--text-primary)] whitespace-pre-line">
+              Commentaire : {request.decisionComment}
+            </p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ interface AlertProps {
 }
 
 const toneClasses: Record<AlertTone, string> = {
-  info: 'bg-[var(--pastel-lavender)] border-[#dce0fb] text-[#1e293b]',
+  info: 'bg-[var(--pastel-lavender)] border-[var(--border-hairline)] text-[var(--text-primary)]',
   success:
     'bg-[var(--status-success-bg)] border-[var(--status-success-border)] text-[var(--status-success)]',
   error:

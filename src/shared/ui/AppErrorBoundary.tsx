@@ -17,8 +17,8 @@ export class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-white p-6">
-          <div className="max-w-md rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-white p-6 text-center space-y-3 shadow-lg">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg-outer)] p-6">
+          <div className="max-w-md rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center space-y-3 shadow-lg">
             <h1 className="text-base font-semibold text-[var(--text-primary)]">
               Une erreur d&apos;affichage est survenue
             </h1>

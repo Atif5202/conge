@@ -2,13 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, FileText, Users, CheckCircle2 } from 'lucide-react';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { BalanceSummary, LeaveRequestItem, PaginatedResult } from '../../shared/types';
+import type { LeaveRequestItem, LeaveStatus, PaginatedResult } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
-import { formatIsoDateLabel } from '../../shared/working-days';
-import { useAuth } from '../auth/AuthContext';
 import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
-import { Button } from '../../shared/ui/Button';
-import { Select } from '../../shared/ui/Select';
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   users: Users,
@@ -23,15 +19,20 @@ interface LeaveTypeCount {
   color: string;
 }
 
+interface AdminDashboardSummary {
+  totalAgents: number;
+  totalManagers: number;
+  totalRequests: number;
+  requestsByStatus: Record<LeaveStatus, number>;
+  leaveTypeCounts: Array<{ label: string; count: number }>;
+}
+
 interface AdminDashboardPageProps {}
 
 export function AdminDashboardPage({}: AdminDashboardPageProps) {
   const messages = getMessages('fr');
-  const { user } = useAuth();
 
-  const [page, setPage] = useState<number>(1);
-  const [pageSize] = useState<number>(10);
-  const [balances, setBalances] = useState<PaginatedResult<BalanceSummary> | null>(null);
+  const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [requests, setRequests] = useState<PaginatedResult<LeaveRequestItem> | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,17 +46,15 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
     setLoading(true);
     setError(null);
     try {
-      const [balRes, reqRes] = await Promise.all([
-        apiRequest<PaginatedResult<BalanceSummary>>(
-          `/admin/balances?page=1&pageSize=100`,
-          { signal: controller.signal },
-        ),
-        apiRequest<PaginatedResult<LeaveRequestItem>>(
-          `/admin/requests?page=1&pageSize=200`,
-          { signal: controller.signal },
-        ),
+      const [summaryRes, reqRes] = await Promise.all([
+        apiRequest<AdminDashboardSummary>('/admin/dashboard-summary', {
+          signal: controller.signal,
+        }),
+        apiRequest<PaginatedResult<LeaveRequestItem>>('/admin/requests?page=1&pageSize=10', {
+          signal: controller.signal,
+        }),
       ]);
-      setBalances(balRes);
+      setSummary(summaryRes);
       setRequests(reqRes);
     } catch (err) {
       if (isAbortError(err)) {
@@ -67,7 +66,7 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [messages.app.unexpectedError]);
 
   useEffect(() => {
     void loadData();
@@ -76,50 +75,37 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
     };
   }, [loadData]);
 
-  const totalAgents = balances?.items.filter((b) => b.role === 'agent').length ?? 0;
-  const totalManagers = balances?.items.filter((b) => b.role === 'manager').length ?? 0;
-  const totalRequests = requests?.total ?? 0;
-  const pendingRequests =
-    requests?.items.filter((r) => r.status === 'pending').length ?? 0;
-  const rejectedRequests =
-    requests?.items.filter((r) => r.status === 'rejected').length ?? 0;
-  const cancelledRequests =
-    requests?.items.filter((r) => r.status === 'cancelled').length ?? 0;
-
-  /** Répartition réelle des demandes par type de congé (depuis la DB). */
+  const totalAgents = summary?.totalAgents ?? 0;
+  const totalManagers = summary?.totalManagers ?? 0;
+  const totalRequests = summary?.totalRequests ?? 0;
+  const requestsByStatus = summary?.requestsByStatus;
+  const pendingRequests = requestsByStatus?.pending ?? 0;
   const leaveTypeCounts = useMemo<LeaveTypeCount[]>(() => {
-    const counts = requests?.items.reduce<Record<string, number>>((acc, r) => {
-      acc[r.leaveTypeLabel] = (acc[r.leaveTypeLabel] ?? 0) + 1;
-      return acc;
-    }, {}) ?? {};
-
     const colorMap: Record<string, string> = {
       'Congé payé': '#4f46e5',
       'Permission exceptionnelle': '#22c55e',
       'Permission maladie': '#f59e0b',
     };
 
-    return Object.entries(counts)
-      .map(([label, count]) => ({
-        label,
-        count,
-        color: colorMap[label] ?? '#9ca3af',
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [requests]);
+    return (summary?.leaveTypeCounts ?? []).map(({ label, count }) => ({
+      label,
+      count,
+      color: colorMap[label] ?? '#9ca3af',
+    }));
+  }, [summary]);
 
   const statCards = [
     {
       label: messages.admin.totalAgentsLabel,
       value: String(totalAgents),
-      sub: 'Agents inscrits',
+      sub: 'Agents actifs',
       color: 'bg-[#ddf4ea]',
       icon: 'users',
     },
     {
       label: 'Managers',
       value: String(totalManagers),
-      sub: 'Managers de l\'équipe',
+      sub: 'Managers actifs',
       color: 'bg-[#eef2ff]',
       icon: 'check',
     },
@@ -139,12 +125,6 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
     },
   ];
 
-  const monthOptions = [
-    { value: '', label: messages.app.allMonths ?? 'Ce mois-ci' },
-    { value: '2026-01', label: 'Janvier 2026' },
-    { value: '2026-02', label: 'Février 2026' },
-  ];
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -156,11 +136,6 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
           <p className="text-sm text-[var(--text-secondary)]">
             Vue d'ensemble de l'activité de la plateforme.
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button variant="danger" size="sm">
-            Comptes & accès
-          </Button>
         </div>
       </div>
 
@@ -186,7 +161,7 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
                   {card.sub}
                 </div>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-[var(--text-primary)] shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)]/80 text-[var(--text-primary)] shadow-sm">
                 <Icon className="h-5 w-5" />
               </div>
             </div>
@@ -196,7 +171,7 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
 
       {/* Graph cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5">
+        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -206,17 +181,16 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
                 Demandes par type de congé (réelles)
               </p>
             </div>
-            <button type="button" className="h-6 w-6 rounded-full border border-[var(--border-hairline)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer">
-              …
-            </button>
           </div>
           <div className="flex items-center justify-center h-64">
             <div className="relative h-48 w-48">
               <svg className="w-full h-full" viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#eef0f4" strokeWidth="8" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="var(--border-hairline)" strokeWidth="8" />
                 {leaveTypeCounts.map((item, idx) => {
-                  const offset = 25;
                   const sweep = (item.count / Math.max(1, totalRequests)) * 360;
+                  const previousSweep = leaveTypeCounts
+                    .slice(0, idx)
+                    .reduce((acc, it) => acc + (it.count / Math.max(1, totalRequests)) * 360, 0);
                   return (
                     <circle
                       key={item.label}
@@ -227,9 +201,9 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
                       stroke={item.color}
                       strokeWidth="8"
                       strokeDasharray={`${(sweep / 360) * 264} 264`}
-                      strokeDashoffset={idx * 0}
+                      strokeDashoffset={previousSweep}
                       strokeLinecap="round"
-                      transform={`rotate(${-90 + idx * 0} 50 50)`}
+                      transform={`rotate(${-90} 50 50)`}
                     />
                   );
                 })}
@@ -260,7 +234,7 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
           </div>
         </div>
 
-        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5">
+        <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -268,15 +242,16 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">État des dernières demandes</p>
             </div>
-            <button type="button" className="h-6 w-6 rounded-full border border-[var(--border-hairline)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer">
+            <button type="button" className="h-6 w-6 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer">
               …
             </button>
           </div>
           <div className="flex items-end justify-around h-64 gap-2">
             {[
-              ['En attente', pendingRequests, '#f59e0b'] as [string, number, string],
-              ['Refusées', rejectedRequests, '#ef4444'] as [string, number, string],
-              ['Annulées', cancelledRequests, '#9ca3af'] as [string, number, string],
+              ['En attente', requestsByStatus?.pending ?? 0, '#f59e0b'] as [string, number, string],
+              ['Validées', requestsByStatus?.approved ?? 0, '#22c55e'] as [string, number, string],
+              ['Refusées', requestsByStatus?.rejected ?? 0, '#ef4444'] as [string, number, string],
+              ['Annulées', requestsByStatus?.cancelled ?? 0, '#9ca3af'] as [string, number, string],
             ].map(([label, value, color]) => {
               const h = Math.max(12, Math.min(44, (value / Math.max(1, totalRequests)) * 44));
               return (
@@ -296,7 +271,7 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
       </div>
 
       {/* Last requests */}
-      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-white overflow-hidden">
+      <section className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="p-5 border-b border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -306,36 +281,8 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
               Historique des demandes de congé.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-            <Select
-              label=""
-              value=""
-              placeholderOption="Référence"
-              options={[{ value: '', label: 'Référence' }]}
-              onChange={() => {}}
-              className="w-full sm:w-48"
-            />
-            <Select
-              label=""
-              value=""
-              placeholderOption="Contenu"
-              options={[{ value: '', label: 'Contenu' }]}
-              onChange={() => {}}
-              className="w-full sm:w-48"
-            />
-            <div className="relative flex-1 sm:w-64">
-              <input
-                type="text"
-                placeholder="Saisir une valeur"
-                className="w-full min-h-[42px] rounded-xl border border-[var(--border-hairline)] bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-[#4f46e5]"
-              />
-            </div>
-            <Button type="button" size="sm">
-              Ajouter un filtre
-            </Button>
-          </div>
           <span className="text-[11px] text-[var(--text-secondary)] self-start sm:self-center">
-            {requests?.items.length ?? 0} demandes
+            {requests?.total ?? 0} demandes enregistrées
           </span>
         </div>
         <LeaveRequestTable

@@ -29,12 +29,19 @@ export async function openTestDatabase(): Promise<Database> {
       await db.exec('SET FOREIGN_KEY_CHECKS=0');
       try {
         const tables = await db.prepare('SHOW FULL TABLES WHERE Table_type = ?').all(['BASE TABLE']);
-        for (const row of tables) {
-          const name = String(Object.values(row)[0]);
+        const tableNames = tables.map((row) => String(Object.values(row)[0]));
+        for (const name of tableNames) {
           if (!/^[A-Za-z0-9_]+$/.test(name)) {
             throw new Error(`Unexpected table name in the test database: ${name}`);
           }
-          await db.exec(`DROP TABLE IF EXISTS \`${name}\``);
+          if (name !== 'schema_migrations') {
+            await db.exec(`DELETE FROM \`${name}\``);
+          }
+        }
+        for (const name of tableNames) {
+          if (!['app_config', 'schema_migrations'].includes(name)) {
+            await db.exec(`ALTER TABLE \`${name}\` AUTO_INCREMENT = 1`);
+          }
         }
       } finally {
         await db.exec('SET FOREIGN_KEY_CHECKS=1');
@@ -53,7 +60,7 @@ export async function prepareDemoAccountsForTest(
   password: string,
 ): Promise<void> {
   const passwordHash = hashPassword(password);
-  await db.prepare('UPDATE users SET password_hash = ? WHERE password_hash IS NULL')
+  await db.prepare('UPDATE users SET password_hash = ?')
     .run([passwordHash]);
   await db.prepare("UPDATE app_config SET value = 'complete' WHERE `key` = 'bootstrap_status'")
     .run();

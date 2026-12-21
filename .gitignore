@@ -1,8 +1,41 @@
+# =========================
+# Dependencies
+# =========================
 node_modules/
-build/
-dist/
-coverage/
-.DS_Store
-*.log
-.env*
+vendor/
+SALAMA/
+.vite/
+uploads/
+
+# =========================
+# Personal / archived
+# =========================
+_ARCHIVED_FILES/
+deploy.sh
+DOCUMENTATION_PARTIE_3_FRONTEND.md
+SYNTHESE_FILTRES_TEMPS_REEL.md
+
+# =========================
+# Environment / secrets
+# =========================
+SalamaBack/.env
+**.env
+*.sql
+check_*.php
+test_*.php
+tmp_*.js
+
+SalamaBack/vendor/
+Salama_front/node_modules/
+.env
+.env.*
 !.env.example
+
+__qa/chrome-profile/
+*.log
+.DS_Store
+Thumbs.db
+
+.idea/
+.vscode/
+*.zip

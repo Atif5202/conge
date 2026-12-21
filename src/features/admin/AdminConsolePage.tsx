@@ -10,7 +10,6 @@ import type {
   PaginatedResult,
   TeamItem,
 } from '../../shared/types';
-import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
@@ -22,6 +21,7 @@ import {
   formatUtcTimestampInTimeZone,
 } from '../../shared/working-days';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../../shared/ui/Toast';
 import { AccrualConfigCard } from './components/AccrualConfigCard';
 import { CreateUserCard } from './components/CreateUserCard';
 import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
@@ -30,6 +30,7 @@ import { OpenApiModal } from './components/OpenApiModal';
 export function AdminConsolePage() {
   const messages = getMessages('fr');
   const { user } = useAuth();
+  const { toast } = useToast();
   const [searchMatricule, setSearchMatricule] = useState('');
   const debouncedMatricule = useDebouncedValue(searchMatricule, 250);
   const [month, setMonth] = useState('');
@@ -48,8 +49,6 @@ export function AdminConsolePage() {
   const [openApiOpen, setOpenApiOpen] = useState(false);
   const [openApiJson, setOpenApiJson] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const monthOptions = useMemo(() => buildMonthFilterOptions(), []);
@@ -60,7 +59,6 @@ export function AdminConsolePage() {
     abortRef.current = controller;
 
     setLoading(true);
-    setError(null);
     try {
       const balParams = new URLSearchParams({ page: String(balPage), pageSize: '8' });
       const reqParams = new URLSearchParams({ page: String(reqPage), pageSize: '8' });
@@ -97,7 +95,7 @@ export function AdminConsolePage() {
       if (isAbortError(err)) {
         return;
       }
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      toast({ type: 'error', message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError });
     } finally {
       if (abortRef.current === controller) {
         setLoading(false);
@@ -113,14 +111,12 @@ export function AdminConsolePage() {
   }, [loadData]);
 
   const handleSuccess = async (message: string) => {
-    setError(null);
-    setFeedback(message);
+    toast({ type: 'success', message });
     await loadData();
   };
 
   const handleError = (message: string) => {
-    setFeedback(null);
-    setError(message);
+    toast({ type: 'error', message });
   };
 
   const handleOpenApi = async () => {
@@ -198,7 +194,7 @@ export function AdminConsolePage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 sm:p-6 space-y-4">
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-[var(--text-primary)]">
             {messages.admin.title}
@@ -213,16 +209,18 @@ export function AdminConsolePage() {
         </div>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Input
-              label={messages.admin.searchLabel}
-              placeholder={messages.admin.searchPlaceholder}
-              value={searchMatricule}
-              onChange={(e) => {
-                setSearchMatricule(e.target.value);
-                setBalPage(1);
-                setReqPage(1);
-              }}
-            />
+            <div className="flex-1 min-w-0">
+              <Input
+                label={messages.admin.searchLabel}
+                placeholder={messages.admin.searchPlaceholder}
+                value={searchMatricule}
+                onChange={(e) => {
+                  setSearchMatricule(e.target.value);
+                  setBalPage(1);
+                  setReqPage(1);
+                }}
+              />
+            </div>
             <Select
               label={messages.app.monthFilterLabel}
               value={month}
@@ -239,9 +237,6 @@ export function AdminConsolePage() {
           </Button>
         </div>
       </div>
-
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
       <section className="space-y-3">
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">

@@ -22,10 +22,16 @@ async function setupTestServices() {
     DEFAULT_MONTHLY_ACCRUAL: '2',
     LOCKOUT_MAX_ATTEMPTS: '3',
     LOCKOUT_MINUTES: '15',
+    SMTP_HOST: 'smtp.example.test',
   });
-  const authService = new AuthService(db, config);
+  let resetEmail = '';
+  const authService = new AuthService(db, config, {
+    emailSender: async ({ bodyText }) => {
+      resetEmail = bodyText;
+    },
+  });
   const balanceService = new BalanceService(db, config);
-  return { db, config, authService, balanceService };
+  return { db, config, authService, balanceService, getResetEmail: () => resetEmail };
 }
 
 test('first-run setup creates exactly one administrator and rejects invalid setup tokens', async () => {
@@ -71,7 +77,7 @@ test('first-run setup creates exactly one administrator and rejects invalid setu
   const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').get();
   assert.equal(Number(userCount?.count), 1);
   const admin = await authService.login(adminInput.matricule, adminInput.password);
-  assert.equal(admin.user.role, 'admin');
+  assert.equal(admin.user.role, 'superadmin');
   assert.equal((await authService.getBootstrapStatus()).needsBootstrap, false);
 });
 
@@ -79,6 +85,7 @@ test('startup replaces only the exact unclaimed legacy demo dataset with an empt
   const db = await openTestDatabase();
   await runMigrations(db);
   await seedDatabase(db, 2, true);
+  await db.prepare('UPDATE users SET password_hash = NULL').run();
   const demoAdmin = await db
     .prepare("SELECT id FROM users WHERE matricule = 'MAT-0001'")
     .get();
@@ -161,7 +168,7 @@ test('year-end balances carry over intact without reset or cap', async () => {
 });
 
 test('account locks after configured failed login attempts and unlocks via password reset', async () => {
-  const { authService } = await setupTestServices();
+  const { authService, getResetEmail } = await setupTestServices();
 
   await assert.rejects(() => authService.login('MAT-0102', 'Wrong1'), AuthError);
   await assert.rejects(() => authService.login('MAT-0102', 'Wrong2'), AuthError);
@@ -177,8 +184,10 @@ test('account locks after configured failed login attempts and unlocks via passw
   );
 
   const resetReq = await authService.requestPasswordReset('MAT-0102');
-  assert.ok(resetReq.resetToken);
-  await authService.confirmPasswordReset('MAT-0102', resetReq.resetToken!, 'NewStrongPass9!');
+  assert.equal(resetReq.emailConfigured, true);
+  const resetToken = getResetEmail().match(/jeton temporaire \(valide 30 minutes\) : ([A-F0-9]+)/i)?.[1];
+  assert.ok(resetToken);
+  await authService.confirmPasswordReset('MAT-0102', resetToken!, 'NewStrongPass9!');
 
   const session = await authService.login('MAT-0102', 'NewStrongPass9!');
   assert.equal(session.user.matricule, 'MAT-0102');

@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { apiRequest, ApiRequestError } from '../../shared/api/http-client';
 import { formatMessage, getMessages } from '../../shared/i18n';
+import { REQUESTABLE_LEAVE_TYPE_CODES } from '../../shared/leave-types';
 import type { HalfDayOption, LeaveTypeItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
-import { calculateWorkingDays } from '../../shared/working-days';
+import { Textarea } from '../../shared/ui/Textarea';
+import {
+  calculateWorkingDays,
+  formatIsoDateLabel,
+  getCurrentIsoDateInTimeZone,
+  getNextWorkingDay,
+} from '../../shared/working-days';
 import { useAuth } from '../auth/AuthContext';
 
 interface LeaveRequestFormProps {
@@ -14,8 +21,13 @@ interface LeaveRequestFormProps {
   onCreated: () => void;
 }
 
-const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 Mo
+const MAX_FILE_COUNT = 10;
+
+function isPdfFile(file: File): boolean {
+  return file.name.toLowerCase().endsWith('.pdf') &&
+    (!file.type || file.type === 'application/pdf');
+}
 
 export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormProps) {
   const messages = getMessages('fr');
@@ -31,25 +43,50 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const successAlertRef = useRef<HTMLDivElement>(null);
+  const [holidayDates, setHolidayDates] = useState<Set<string>>(new Set());
+  const formDirtyRef = useRef<boolean>(false);
 
   useEffect(() => {
     const loadRefs = async () => {
       try {
-        const typesRes = await apiRequest<{ items: LeaveTypeItem[] }>('/leave-requests/types');
-        const allowed = new Set(['CONGE_PAYE', 'PERMISSION_EXCEPTIONNELLE', 'PERMISSION_MALADIE']);
-        const items = typesRes.items.filter((t) => allowed.has(t.code));
+        const [typesRes, holidaysRes] = await Promise.all([
+          apiRequest<{ items: LeaveTypeItem[] }>('/leave-requests/types'),
+          apiRequest<{ items: Array<{ holidayDate: string }> }>('/admin/holidays'),
+        ]);
+        const items = typesRes.items.filter((t) => REQUESTABLE_LEAVE_TYPE_CODES.has(t.code));
         setLeaveTypes(items);
         if (items.length > 0) {
           setLeaveTypeId(String(items[0].id));
         }
-      } catch {
-        // Error surfaced cleanly on submit if references missing
+        const holidays = new Set(holidaysRes.items.map((h) => h.holidayDate));
+        setHolidayDates(holidays);
+      } catch (err) {
+        setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
       }
     };
     void loadRefs();
-  }, []);
+  }, [messages.app.unexpectedError]);
 
-  const holidayDates = useMemo(() => new Set<string>(), []);
+  // Rend l'alerte de confirmation visible même quand le formulaire a été
+  // rempli jusqu'en bas : on amène l'alerte dans le champ de vision.
+  useEffect(() => {
+    if (success) {
+      successAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [success]);
+
+  // Avertissement en cas de modifications non sauvegardées avant de quitter la page.
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (formDirtyRef.current) {
+        event.preventDefault();
+        event.returnValue = 'Vous avez des modifications non sauvegardées. Êtes-vous sûr de vouloir quitter ?';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
 
   const estimatedDays = useMemo(() => {
     if (!startDate || !endDate || startDate > endDate) {
@@ -64,6 +101,10 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
   }, [startDate, endDate, halfDay, holidayDates]);
 
   const insufficientBalance = estimatedDays > 0 && estimatedDays > availableDays;
+  const minimumStartDate = user
+    ? getNextWorkingDay(getCurrentIsoDateInTimeZone(user.timeZone), holidayDates)
+    : null;
+  const returnToWorkDate = endDate ? getNextWorkingDay(endDate, holidayDates) : null;
 
   const agentName = user ? `${user.firstName} ${user.lastName}` : '';
   const typeSelected = leaveTypeId.length > 0;
@@ -78,8 +119,22 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
       return;
     }
 
+    if (!minimumStartDate || startDate < minimumStartDate) {
+      setError(
+        `La date de début doit être au plus tôt le ${
+          minimumStartDate ? formatIsoDateLabel(minimumStartDate) : 'prochain jour ouvré'
+        }.`,
+      );
+      return;
+    }
+
     if (estimatedDays <= 0) {
       setError(messages.leaveRequests.zeroWorkingDaysError);
+      return;
+    }
+
+    if (estimatedDays > 30) {
+      setError('La durée maximale d’une demande est de 30 jours ouvrés.');
       return;
     }
 
@@ -120,6 +175,7 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
       setHalfDay('none');
       setReason('');
       setFiles([]);
+      formDirtyRef.current = false;
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -137,6 +193,7 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
     setHalfDay('none');
     setReason('');
     setFiles([]);
+    formDirtyRef.current = false;
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -146,21 +203,31 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.target.files ?? []);
+    if (selected.length > MAX_FILE_COUNT) {
+      setError('Vous pouvez joindre 10 fichiers PDF au maximum.');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      return;
+    }
     const invalid = selected.filter(
-      (f) => !ACCEPTED_FILE_TYPES.includes(f.type) || f.size > MAX_FILE_SIZE,
+      (f) => !isPdfFile(f) || f.size > MAX_FILE_SIZE,
     );
     if (invalid.length > 0) {
-      setError(
-        'Seuls les fichiers image (JPEG, PNG, WebP) ou PDF de moins de 10 Mo sont acceptés.',
-      );
+      setError('Seuls les fichiers PDF de moins de 10 Mo sont acceptés.');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       return;
     }
     setFiles(selected);
+    formDirtyRef.current = true;
     setError(null);
   };
 
   const removeFile = (index: number) => {
     setFiles((prev) => prev.filter((_, i) => i !== index));
+    formDirtyRef.current = true;
   };
 
   const hasDates = Boolean(startDate && endDate);
@@ -168,13 +235,13 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
   return (
     <section
       id="nouvelle-demande"
-      className="rounded-[24px] border border-[var(--border-hairline)] bg-white p-6 space-y-5"
+      className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-[var(--text-primary)]">
+        <h2 className="min-w-0 text-base font-semibold text-[var(--text-primary)]">
           {messages.leaveRequests.newRequestTitle}
         </h2>
-        <span className="rounded-full bg-[var(--pastel-lavender)] px-3 py-1 text-xs font-medium text-[#141517] font-mono-tabular">
+        <span className="rounded-full bg-[var(--pastel-lavender)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] font-mono-tabular">
           Solde : {availableDays} j
         </span>
       </div>
@@ -186,7 +253,16 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
       )}
 
       {error ? <Alert tone="error">{error}</Alert> : null}
-      {success ? <Alert tone="success">{success}</Alert> : null}
+      {success ? (
+        <div ref={successAlertRef} className="scroll-mt-6">
+          <Alert tone="success">
+            <span className="font-semibold">{success}</span>
+            <span className="mt-1 block text-xs">
+              Votre demande sera traitée par votre responsable hiérarchique.
+            </span>
+          </Alert>
+        </div>
+      ) : null}
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Nom de l'agent (pré-rempli, non modifiable) */}
@@ -205,17 +281,22 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
           value={leaveTypeId}
           required
           options={leaveTypes.map((t) => ({ value: String(t.id), label: t.label }))}
-          onChange={(e) => setLeaveTypeId(e.target.value)}
+          onChange={(e) => {
+            setLeaveTypeId(e.target.value);
+            formDirtyRef.current = true;
+          }}
         />
 
         <Input
           id="leave-start-date"
           label={messages.leaveRequests.startDateLabel}
           type="date"
+          min={minimumStartDate ?? undefined}
           required
           value={startDate}
           onChange={(e) => {
             setStartDate(e.target.value);
+            formDirtyRef.current = true;
             if (!endDate || endDate < e.target.value) {
               setEndDate(e.target.value);
             }
@@ -228,38 +309,40 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
           required
           min={startDate || undefined}
           value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
+          onChange={(e) => {
+            setEndDate(e.target.value);
+            formDirtyRef.current = true;
+          }}
         />
 
         {/* Raison (champ de texte, visible dès qu'un type est sélectionné) */}
         {typeSelected && (
           <div className="md:col-span-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Raison <span className="text-[var(--status-error)]">*</span>
-            </label>
-            <textarea
+            <Textarea
               id="leave-reason"
-              className="w-full min-h-[96px] rounded-xl border bg-white px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors duration-150 border-[var(--border-hairline)] hover:border-[var(--border-strong)] focus:border-[#141517]"
-              placeholder="Précisez le motif de votre absence"
+              label={`${messages.leaveRequests.reasonLabel} *`}
+              placeholder={messages.leaveRequests.reasonPlaceholder}
               required
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                formDirtyRef.current = true;
+              }}
             />
           </div>
         )}
 
-        {/* Téléchargement de documents (image ou PDF) */}
+        {/* Téléchargement de documents PDF */}
         <div className="md:col-span-2">
-          <label className="text-xs font-medium text-[var(--text-secondary)]">
-            Téléchargements de documents (veuillez lire les fichiers de support)
-            <span className="text-[var(--status-error)]">*</span>
+          <label htmlFor="file-upload" className="text-xs font-medium text-[var(--text-secondary)]">
+            {messages.leaveRequests.attachmentsLabel}
           </label>
-          <div className="mt-2 rounded-xl border border-[var(--border-hairline)] bg-white p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors hover:border-[var(--border-strong)] hover:bg-[#fafbfc]">
+          <div className="mt-2 rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors hover:border-[var(--border-input-hover)] hover:bg-[var(--bg-subtle)]">
             <input
               id="file-upload"
               type="file"
               multiple
-              accept=".jpg,.jpeg,.png,.webp,.pdf"
+              accept=".pdf,application/pdf"
               ref={fileInputRef}
               className="sr-only"
               onChange={handleFileChange}
@@ -269,9 +352,9 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
               className="flex flex-col items-center gap-1 text-sm text-[var(--text-secondary)] cursor-pointer"
             >
               <span className="text-[var(--text-primary)] font-medium">
-                Importer un ou plusieurs fichiers (image ou PDF)
+                {messages.leaveRequests.uploadAttachments}
               </span>
-              <span className="text-xs">JPEG, PNG, WebP ou PDF (max 10 Mo)</span>
+              <span className="text-xs">{messages.leaveRequests.uploadAttachmentsHint}</span>
             </label>
           </div>
           {files.length > 0 && (
@@ -279,7 +362,7 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
               {files.map((f, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border border-[#eef0f4] bg-[#fafbfc] text-xs"
+                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs"
                 >
                   <span className="truncate max-w-[200px]">
                     {f.name} ({Math.round(f.size / 1024)} Ko)
@@ -297,23 +380,21 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
           )}
         </div>
 
-        {/* Durée et date de retour (en bas du formulaire) */}
+        {/* Durée estimée et date de reprise */}
         {hasDates && estimatedDays > 0 && (
-          <div className="md:col-span-2 flex items-center justify-between gap-4 pt-2 border-t border-[var(--border-hairline)]">
+          <div className="md:col-span-2 flex flex-col items-start justify-between gap-2 pt-2 border-t border-[var(--border-hairline)] sm:flex-row sm:items-center sm:gap-4">
             <div className="text-sm">
-              <span className="text-[var(--text-secondary)]">Durée :</span>
+              <span className="text-[var(--text-secondary)]">Durée estimée :</span>
               <span className="ml-1 font-mono-tabular font-semibold text-[var(--text-primary)]">
                 {estimatedDays} j ouvré{estimatedDays > 1 ? 's' : ''}
               </span>
             </div>
             <div className="text-sm">
-              <span className="text-[var(--text-secondary)]">Date de retour :</span>
+              <span className="text-[var(--text-secondary)]">{messages.leaveRequests.returnDateLabel} :</span>
               <span className="ml-1 font-mono-tabular font-semibold text-[var(--text-primary)]">
-                {new Date(endDate).toLocaleDateString('fr-FR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                })}
+                {returnToWorkDate
+                  ? formatIsoDateLabel(returnToWorkDate)
+                  : '—'}
               </span>
             </div>
           </div>
@@ -350,7 +431,7 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
               size="sm"
               disabled={submitting || insufficientBalance || !typeSelected || !reason.trim()}
             >
-              {messages.leaveRequests.submitButton}
+              Envoyer la demande
             </Button>
           </div>
         </div>

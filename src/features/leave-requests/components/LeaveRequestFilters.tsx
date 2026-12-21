@@ -47,12 +47,13 @@ export function LeaveRequestFilters({
     startDateFilter.length > 0 ||
     endDateFilter.length > 0;
 
+  // Compute filter container classes
+  const filterClasses = `rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4`;
+
   return (
-    <div
-      className={`rounded-[24px] border border-[var(--border-hairline)] bg-white p-5 space-y-4 ${hasFilters ? 'border-[#141517]/30' : ''}`}
-    >
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-4 items-end">
-        <div className="xl:col-span-4">
+    <div className={filterClasses}>
+      <div className="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1fr_auto_auto_auto_auto] gap-4 items-end">
+        <div className="min-w-0">
           <Input
             label="Recherche"
             value={search}
@@ -61,7 +62,7 @@ export function LeaveRequestFilters({
           />
         </div>
 
-        <div className="xl:col-span-2">
+        <div className="min-w-0">
           <Select
             label="Statut"
             value={statusFilter}
@@ -71,7 +72,7 @@ export function LeaveRequestFilters({
           />
         </div>
 
-        <div className="xl:col-span-2">
+        <div className="min-w-0">
           <Input
             label="Date de début"
             type="date"
@@ -80,7 +81,7 @@ export function LeaveRequestFilters({
           />
         </div>
 
-        <div className="xl:col-span-2">
+        <div className="min-w-0">
           <Input
             label="Date de fin"
             type="date"
@@ -89,19 +90,19 @@ export function LeaveRequestFilters({
           />
         </div>
 
-        <div className="xl:col-span-2 flex items-end">
+        <div className="flex items-end">
           {hasFilters ? (
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={onReset}
-              className="w-full"
+              className="w-full xl:w-auto whitespace-nowrap"
             >
               Réinitialiser
             </Button>
           ) : (
-            <div className="hidden xl:block h-[42px]" />
+            <div className="hidden xl:block h-[42px] w-[1px]" />
           )}
         </div>
       </div>

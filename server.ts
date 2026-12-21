@@ -56,6 +56,24 @@ async function startServer() {
   );
 
   if (dbAvailable && db) {
+    // Rattrape les crédits mensuels manqués (redémarrage en cours de mois).
+    try {
+      const accrualResult = await balanceService.runMissedAccruals({
+        userId: null,
+        matricule: 'SCHEDULER',
+      });
+      if (accrualResult.results.length > 0) {
+        logInfo('missed_accruals_recovered', {
+          message: `${accrualResult.results.length} période(s) de crédit mensuel rattrapée(s).`,
+          results: accrualResult.results,
+        });
+      }
+    } catch (error) {
+      logError('missed_accruals_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+
     const runMaintenanceTick = async () => {
       try {
         await authService.purgeExpiredTokens();

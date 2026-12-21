@@ -4,6 +4,7 @@ interface Migration {
   version: number;
   name: string;
   sql: string;
+  rollback?: string;
 }
 
 const MIGRATIONS: Migration[] = [
@@ -260,8 +261,159 @@ const MIGRATIONS: Migration[] = [
         FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `,
+    rollback: `
+      DROP TABLE IF EXISTS approval_workflow_config;
+    `,
+  },
+  {
+    version: 10,
+    name: 'multi_tenant_organizations',
+    sql: `
+      CREATE TABLE IF NOT EXISTS organizations (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(128) NOT NULL,
+        code VARCHAR(64) NOT NULL UNIQUE,
+        slug VARCHAR(64) NOT NULL UNIQUE,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at_utc VARCHAR(64) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+      ALTER TABLE users ADD COLUMN organization_id INT UNSIGNED NULL AFTER team_id;
+      ALTER TABLE teams ADD COLUMN organization_id INT UNSIGNED NULL AFTER manager_user_id;
+      ALTER TABLE leave_requests ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE leave_balances ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE balance_transactions ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE notifications ADD COLUMN organization_id INT UNSIGNED NULL AFTER recipient_matricule;
+      ALTER TABLE audit_logs ADD COLUMN organization_id INT UNSIGNED NULL AFTER actor_matricule;
+      ALTER TABLE sessions ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE password_resets ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE leave_types ADD COLUMN organization_id INT UNSIGNED NULL AFTER is_system;
+      ALTER TABLE holidays ADD COLUMN organization_id INT UNSIGNED NULL AFTER label;
+      ALTER TABLE leave_request_attachments ADD COLUMN organization_id INT UNSIGNED NULL AFTER leave_request_id;
+      ALTER TABLE leave_type_balances ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE manual_balance_adjustments ADD COLUMN organization_id INT UNSIGNED NULL AFTER user_id;
+      ALTER TABLE approval_workflow_config ADD COLUMN organization_id INT UNSIGNED NULL AFTER updated_by_user_id;
+
+      ALTER TABLE users ADD CONSTRAINT fk_users_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE teams ADD CONSTRAINT fk_teams_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE leave_requests ADD CONSTRAINT fk_leave_requests_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE leave_balances ADD CONSTRAINT fk_leave_balances_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE balance_transactions ADD CONSTRAINT fk_balance_transactions_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE notifications ADD CONSTRAINT fk_notifications_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE audit_logs ADD CONSTRAINT fk_audit_logs_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE sessions ADD CONSTRAINT fk_sessions_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE password_resets ADD CONSTRAINT fk_password_resets_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE leave_types ADD CONSTRAINT fk_leave_types_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE holidays ADD CONSTRAINT fk_holidays_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE leave_request_attachments ADD CONSTRAINT fk_leave_request_attachments_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE leave_type_balances ADD CONSTRAINT fk_leave_type_balances_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE manual_balance_adjustments ADD CONSTRAINT fk_manual_balance_adjustments_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+      ALTER TABLE approval_workflow_config ADD CONSTRAINT fk_approval_workflow_config_organization FOREIGN KEY (organization_id) REFERENCES organizations(id);
+
+      CREATE INDEX idx_users_organization ON users(organization_id);
+      CREATE INDEX idx_teams_organization ON teams(organization_id);
+      CREATE INDEX idx_leave_requests_organization ON leave_requests(organization_id);
+      CREATE INDEX idx_leave_balances_organization ON leave_balances(organization_id);
+      CREATE INDEX idx_balance_transactions_organization ON balance_transactions(organization_id);
+      CREATE INDEX idx_notifications_organization ON notifications(organization_id);
+      CREATE INDEX idx_audit_logs_organization ON audit_logs(organization_id);
+      CREATE INDEX idx_sessions_organization ON sessions(organization_id);
+      CREATE INDEX idx_password_resets_organization ON password_resets(organization_id);
+      CREATE INDEX idx_leave_types_organization ON leave_types(organization_id);
+      CREATE INDEX idx_holidays_organization ON holidays(organization_id);
+      CREATE INDEX idx_leave_request_attachments_organization ON leave_request_attachments(organization_id);
+      CREATE INDEX idx_leave_type_balances_organization ON leave_type_balances(organization_id);
+      CREATE INDEX idx_manual_balance_adjustments_organization ON manual_balance_adjustments(organization_id);
+      CREATE INDEX idx_approval_workflow_config_organization ON approval_workflow_config(organization_id);
+    `,
+    rollback: `
+      ALTER TABLE approval_workflow_config DROP FOREIGN KEY fk_approval_workflow_config_organization;
+      ALTER TABLE manual_balance_adjustments DROP FOREIGN KEY fk_manual_balance_adjustments_organization;
+      ALTER TABLE leave_type_balances DROP FOREIGN KEY fk_leave_type_balances_organization;
+      ALTER TABLE leave_request_attachments DROP FOREIGN KEY fk_leave_request_attachments_organization;
+      ALTER TABLE holidays DROP FOREIGN KEY fk_holidays_organization;
+      ALTER TABLE leave_types DROP FOREIGN KEY fk_leave_types_organization;
+      ALTER TABLE password_resets DROP FOREIGN KEY fk_password_resets_organization;
+      ALTER TABLE sessions DROP FOREIGN KEY fk_sessions_organization;
+      ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_organization;
+      ALTER TABLE notifications DROP FOREIGN KEY fk_notifications_organization;
+      ALTER TABLE balance_transactions DROP FOREIGN KEY fk_balance_transactions_organization;
+      ALTER TABLE leave_balances DROP FOREIGN KEY fk_leave_balances_organization;
+      ALTER TABLE leave_requests DROP FOREIGN KEY fk_leave_requests_organization;
+      ALTER TABLE teams DROP FOREIGN KEY fk_teams_organization;
+      ALTER TABLE users DROP FOREIGN KEY fk_users_organization;
+
+      ALTER TABLE approval_workflow_config DROP COLUMN organization_id;
+      ALTER TABLE manual_balance_adjustments DROP COLUMN organization_id;
+      ALTER TABLE leave_type_balances DROP COLUMN organization_id;
+      ALTER TABLE leave_request_attachments DROP COLUMN organization_id;
+      ALTER TABLE holidays DROP COLUMN organization_id;
+      ALTER TABLE leave_types DROP COLUMN organization_id;
+      ALTER TABLE password_resets DROP COLUMN organization_id;
+      ALTER TABLE sessions DROP COLUMN organization_id;
+      ALTER TABLE audit_logs DROP COLUMN organization_id;
+      ALTER TABLE notifications DROP COLUMN organization_id;
+      ALTER TABLE balance_transactions DROP COLUMN organization_id;
+      ALTER TABLE leave_balances DROP COLUMN organization_id;
+      ALTER TABLE leave_requests DROP COLUMN organization_id;
+      ALTER TABLE teams DROP COLUMN organization_id;
+      ALTER TABLE users DROP COLUMN organization_id;
+
+      DROP TABLE IF EXISTS organizations;
+    `,
   },
 ];
+
+/**
+ * Annule les migrations appliquées après la version cible (exclusive).
+ * Les migrations sont annulées dans l'ordre inverse (version la plus récente d'abord).
+ * Retourne la liste des versions annulées.
+ */
+export async function rollbackMigration(
+  db: Database,
+  targetVersion: number,
+): Promise<{ rolledBack: number[] }> {
+  const rolledBack: number[] = [];
+
+  // Vérifie les migrations appliquées
+  const appliedRows = (await db
+    .prepare('SELECT version FROM schema_migrations ORDER BY version DESC')
+    .all()) as Array<{ version: number }>;
+  const appliedVersions = appliedRows.map((row) => row.version).filter((v) => v > targetVersion);
+
+  for (const version of appliedVersions) {
+    const migration = MIGRATIONS.find((m) => m.version === version);
+    if (!migration || !migration.rollback) {
+      // Pas de rollback défini pour cette migration, on saute.
+      continue;
+    }
+
+    const statements = migration.rollback
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    for (const stmt of statements) {
+      try {
+        await db.exec(stmt);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        // Ignore les erreurs "table n'existe pas" lors du rollback.
+        if (!msg.includes('Unknown table') && !msg.includes('doesn\'t exist')) {
+          throw error;
+        }
+      }
+    }
+
+    await db
+      .prepare('DELETE FROM schema_migrations WHERE version = ?')
+      .run([version]);
+
+    rolledBack.push(version);
+  }
+
+  return { rolledBack };
+}
 
 export async function runMigrations(db: Database): Promise<{ initialized: boolean }> {
   await db.exec(`
@@ -294,7 +446,13 @@ export async function runMigrations(db: Database): Promise<{ initialized: boolea
         await db.exec(stmt);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        if (!msg.includes('Duplicate key name')) {
+        const ignorable =
+          msg.includes('Duplicate key name') ||
+          msg.includes('Duplicate column name') ||
+          msg.includes('Duplicate entry') ||
+          msg.includes("Can't write; duplicate key") ||
+          msg.includes('already exists');
+        if (!ignorable) {
           throw error;
         }
       }

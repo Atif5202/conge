@@ -3,6 +3,7 @@ import type {
   AppConfigItem,
   AuditLogItem,
   HolidayItem,
+  LeaveStatus,
   PaginatedResult,
   RoleCode,
   TeamItem,
@@ -10,6 +11,7 @@ import type {
 } from '../../shared/types';
 import { getMonthBoundsUtc } from '../../shared/working-days';
 import { escapeLikePattern } from '../db/connection';
+import { ConflictError } from '../shared/errors';
 
 export class AdminRepository {
   private readonly db: Database;
@@ -53,36 +55,54 @@ export class AdminRepository {
     };
   }
 
-  async listHolidays(month?: string): Promise<HolidayItem[]> {
+  async listHolidays(month?: string, organizationId?: number): Promise<HolidayItem[]> {
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
     if (month) {
       const bounds = getMonthBoundsUtc(month);
       if (bounds) {
-        const rows = (await this.db
-          .prepare(
-            'SELECT id, holiday_date AS holidayDate, label FROM holidays WHERE holiday_date >= ? AND holiday_date <= ? ORDER BY holiday_date ASC',
-          )
-          .all([bounds.startDate, bounds.endDate])) as Array<{ id: number; holidayDate: string; label: string }>;
-        return rows;
+        conditions.push('holiday_date >= ? AND holiday_date <= ?');
+        params.push(bounds.startDate, bounds.endDate);
       }
     }
+    if (organizationId !== undefined) {
+      conditions.push('(organization_id = ? OR organization_id IS NULL)');
+      params.push(organizationId);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = (await this.db
-      .prepare('SELECT id, holiday_date AS holidayDate, label FROM holidays ORDER BY holiday_date ASC')
-      .all()) as Array<{ id: number; holidayDate: string; label: string }>;
-    return rows;
+      .prepare(
+        `SELECT id, holiday_date AS holidayDate, label, organization_id AS organizationId, (SELECT o.name FROM organizations o WHERE o.id = holidays.organization_id) AS organizationName FROM holidays ${where} ORDER BY holiday_date ASC`,
+      )
+      .all(params)) as Array<{ id: number; holidayDate: string; label: string; organizationId: number | null; organizationName: string | null }>;
+    return rows.map((r) => ({
+      id: r.id,
+      holidayDate: r.holidayDate,
+      label: r.label,
+      organizationId: r.organizationId,
+      organizationName: r.organizationName,
+    }));
   }
 
-  async listHolidayDates(): Promise<string[]> {
-    const rows = (await this.db.prepare('SELECT holiday_date AS holidayDate FROM holidays').all()) as Array<{
+  async listHolidayDates(organizationId?: number): Promise<string[]> {
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+    if (organizationId !== undefined) {
+      conditions.push('(organization_id = ? OR organization_id IS NULL)');
+      params.push(organizationId);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = (await this.db.prepare(`SELECT holiday_date AS holidayDate FROM holidays ${where}`).all(params)) as Array<{
       holidayDate: string;
     }>;
     return rows.map((r) => r.holidayDate);
   }
 
-  async createHoliday(holidayDate: string, label: string): Promise<HolidayItem> {
+  async createHoliday(holidayDate: string, label: string, organizationId: number | null): Promise<HolidayItem> {
     const result = await this.db
-      .prepare('INSERT INTO holidays (holiday_date, label) VALUES (?, ?)')
-      .run([holidayDate, label]);
-    return { id: Number(result.lastInsertRowid), holidayDate, label };
+      .prepare('INSERT INTO holidays (holiday_date, label, organization_id) VALUES (?, ?, ?)')
+      .run([holidayDate, label, organizationId]);
+    return { id: Number(result.lastInsertRowid), holidayDate, label, organizationId, organizationName: null };
   }
 
   async deleteHoliday(holidayId: number): Promise<number> {
@@ -92,26 +112,34 @@ export class AdminRepository {
 
   async findHolidayById(holidayId: number): Promise<HolidayItem | null> {
     const row = (await this.db
-      .prepare('SELECT id, holiday_date AS holidayDate, label FROM holidays WHERE id = ?')
-      .get([holidayId])) as { id: number; holidayDate: string; label: string } | undefined;
-    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label } : null;
+      .prepare('SELECT id, holiday_date AS holidayDate, label, organization_id AS organizationId, (SELECT o.name FROM organizations o WHERE o.id = holidays.organization_id) AS organizationName FROM holidays WHERE id = ?')
+      .get([holidayId])) as { id: number; holidayDate: string; label: string; organizationId: number | null; organizationName: string | null } | undefined;
+    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label, organizationId: row.organizationId, organizationName: row.organizationName } : null;
   }
 
   async findHolidayByDate(holidayDate: string): Promise<HolidayItem | null> {
     const row = (await this.db
-      .prepare('SELECT id, holiday_date AS holidayDate, label FROM holidays WHERE holiday_date = ?')
-      .get([holidayDate])) as { id: number; holidayDate: string; label: string } | undefined;
-    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label } : null;
+      .prepare('SELECT id, holiday_date AS holidayDate, label, organization_id AS organizationId, (SELECT o.name FROM organizations o WHERE o.id = holidays.organization_id) AS organizationName FROM holidays WHERE holiday_date = ?')
+      .get([holidayDate])) as { id: number; holidayDate: string; label: string; organizationId: number | null; organizationName: string | null } | undefined;
+    return row ? { id: row.id, holidayDate: row.holidayDate, label: row.label, organizationId: row.organizationId, organizationName: row.organizationName } : null;
   }
 
   async updateHoliday(holidayId: number, holidayDate: string, label: string): Promise<HolidayItem> {
     await this.db
       .prepare('UPDATE holidays SET holiday_date = ?, label = ? WHERE id = ?')
       .run([holidayDate, label, holidayId]);
-    return { id: holidayId, holidayDate, label };
+    const row = await this.findHolidayById(holidayId);
+    return row ?? { id: holidayId, holidayDate, label, organizationId: null, organizationName: null };
   }
 
-  async listTeams(): Promise<TeamItem[]> {
+  async listTeams(organizationId?: number): Promise<TeamItem[]> {
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+    if (organizationId !== undefined) {
+      conditions.push('t.organization_id = ?');
+      params.push(organizationId);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = (await this.db
       .prepare(`
         SELECT
@@ -119,13 +147,24 @@ export class AdminRepository {
           t.name,
           t.manager_user_id AS managerUserId,
           m.matricule AS managerMatricule,
-          CASE WHEN m.id IS NOT NULL THEN m.first_name || ' ' || m.last_name ELSE NULL END AS managerName,
-          (SELECT COUNT(*) FROM users u WHERE u.team_id = t.id AND u.is_active = 1) AS memberCount
+          CASE WHEN m.id IS NOT NULL THEN CONCAT(m.first_name, ' ', m.last_name) ELSE NULL END AS managerName,
+          mr.code AS managerRole,
+          m.is_active AS managerIsActive,
+          t.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = t.organization_id) AS organizationName,
+          (
+            SELECT COUNT(*)
+            FROM users u
+            INNER JOIN roles r ON r.id = u.role_id
+            WHERE u.team_id = t.id AND u.is_active = 1 AND r.code = 'agent'
+          ) AS memberCount
         FROM teams t
-        LEFT JOIN users m ON m.id = t.manager_user_id
+        LEFT JOIN users m ON m.id = t.manager_user_id AND m.organization_id <=> t.organization_id
+        LEFT JOIN roles mr ON mr.id = m.role_id
+        ${where}
         ORDER BY t.name ASC
       `)
-      .all()) as Array<Record<string, unknown>>;
+      .all(params)) as Array<Record<string, unknown>>;
 
     return rows.map((row) => ({
       id: Number(row.id),
@@ -133,6 +172,120 @@ export class AdminRepository {
       managerUserId: row.managerUserId !== null ? Number(row.managerUserId) : null,
       managerMatricule: row.managerMatricule !== null ? String(row.managerMatricule) : null,
       managerName: row.managerName !== null ? String(row.managerName) : null,
+      managerRole: row.managerRole !== null ? row.managerRole as RoleCode : null,
+      managerIsActive: Number(row.managerIsActive) === 1,
+      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
+      memberCount: Number(row.memberCount),
+    }));
+  }
+
+  async getDashboardSummary(organizationId?: number): Promise<{
+    totalAgents: number;
+    totalManagers: number;
+    totalRequests: number;
+    requestsByStatus: Record<LeaveStatus, number>;
+    leaveTypeCounts: Array<{ label: string; count: number }>;
+  }> {
+    const orgUserWhere = organizationId !== undefined ? 'AND u.organization_id = ?' : '';
+    const orgReqWhere = organizationId !== undefined ? 'WHERE lr.organization_id = ?' : '';
+    const orgReqWherePlain = organizationId !== undefined ? 'WHERE organization_id = ?' : '';
+    const userParams = organizationId !== undefined ? [organizationId] : [];
+    const reqParams = organizationId !== undefined ? [organizationId] : [];
+
+    const userRows = (await this.db
+      .prepare(`
+        SELECT r.code AS role, COUNT(*) AS count
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        WHERE u.is_active = 1 AND r.code IN ('agent', 'manager') ${orgUserWhere}
+        GROUP BY r.code
+      `)
+      .all(userParams)) as Array<{ role: string; count: number }>;
+    const requestStatusRows = (await this.db
+      .prepare(`SELECT status, COUNT(*) AS count FROM leave_requests ${orgReqWherePlain} GROUP BY status`)
+      .all(reqParams)) as Array<{ status: string; count: number }>;
+    const leaveTypeCounts = (await this.db
+      .prepare(`
+        SELECT lt.label, COUNT(*) AS count
+        FROM leave_requests lr
+        INNER JOIN leave_types lt ON lt.id = lr.leave_type_id
+        ${orgReqWhere}
+        GROUP BY lt.id, lt.label
+        ORDER BY count DESC, lt.label ASC
+      `)
+      .all(reqParams)) as Array<{ label: string; count: number }>;
+
+    const countsByRole = new Map(userRows.map((row) => [row.role, Number(row.count)]));
+    const requestsByStatus: Record<LeaveStatus, number> = {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      cancelled: 0,
+    };
+    for (const row of requestStatusRows) {
+      if (row.status in requestsByStatus) {
+        requestsByStatus[row.status as LeaveStatus] = Number(row.count);
+      }
+    }
+
+    return {
+      totalAgents: countsByRole.get('agent') ?? 0,
+      totalManagers: countsByRole.get('manager') ?? 0,
+      totalRequests: Object.values(requestsByStatus).reduce((total, count) => total + count, 0),
+      requestsByStatus,
+      leaveTypeCounts: leaveTypeCounts.map((row) => ({
+        label: row.label,
+        count: Number(row.count),
+      })),
+    };
+  }
+
+  async listManagedTeams(managerUserId: number, fallbackTeamId: number | null): Promise<TeamItem[]> {
+    const rows = (await this.db
+      .prepare(`
+        SELECT
+          t.id,
+          t.name,
+          t.manager_user_id AS managerUserId,
+          m.matricule AS managerMatricule,
+          CASE WHEN m.id IS NOT NULL THEN CONCAT(m.first_name, ' ', m.last_name) ELSE NULL END AS managerName,
+          mr.code AS managerRole,
+          m.is_active AS managerIsActive,
+          t.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = t.organization_id) AS organizationName,
+          (
+            SELECT COUNT(*)
+            FROM users u
+            INNER JOIN roles r ON r.id = u.role_id
+            WHERE u.team_id = t.id AND u.is_active = 1 AND r.code = 'agent'
+          ) AS memberCount
+        FROM teams t
+        LEFT JOIN users m ON m.id = t.manager_user_id
+        LEFT JOIN roles mr ON mr.id = m.role_id
+        WHERE (t.manager_user_id = ?
+          OR (
+            t.id = ?
+            AND (t.manager_user_id IS NULL OR t.manager_user_id = ?)
+            AND NOT EXISTS (SELECT 1 FROM teams managed WHERE managed.manager_user_id = ?)
+          ))
+          AND t.organization_id = (
+            SELECT u2.organization_id FROM users u2 WHERE u2.id = ?
+          )
+        ORDER BY t.name ASC
+      `)
+      .all([managerUserId, fallbackTeamId, managerUserId, managerUserId, managerUserId])) as Array<Record<string, unknown>>;
+
+    return rows.map((row) => ({
+      id: Number(row.id),
+      name: String(row.name),
+      managerUserId: row.managerUserId !== null ? Number(row.managerUserId) : null,
+      managerMatricule: row.managerMatricule !== null ? String(row.managerMatricule) : null,
+      managerName: row.managerName !== null ? String(row.managerName) : null,
+      managerRole: row.managerRole !== null ? row.managerRole as RoleCode : null,
+      managerIsActive: Number(row.managerIsActive) === 1,
+      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
       memberCount: Number(row.memberCount),
     }));
   }
@@ -142,6 +295,21 @@ export class AdminRepository {
       .prepare('SELECT id, name FROM teams WHERE id = ?')
       .get([teamId])) as { id: number; name: string } | undefined;
     return row ?? null;
+  }
+
+  async isTeamAssignableToAgent(teamId: number, organizationId: number | null): Promise<boolean> {
+    const row = await this.db
+      .prepare(`
+        SELECT t.id
+        FROM teams t
+        INNER JOIN users m ON m.id = t.manager_user_id AND m.organization_id <=> t.organization_id
+        INNER JOIN roles r ON r.id = m.role_id AND r.code = 'manager'
+        WHERE t.id = ?
+          AND t.organization_id <=> ?
+          AND m.is_active = 1
+      `)
+      .get([teamId, organizationId]);
+    return row !== undefined;
   }
 
   async findManagerCandidateById(userId: number): Promise<{ id: number; role: RoleCode; isActive: boolean } | null> {
@@ -163,16 +331,59 @@ export class AdminRepository {
     };
   }
 
-  async createTeam(name: string, managerUserId: number | null): Promise<number> {
+  async createTeam(name: string, managerUserId: number | null, organizationId: number | null = null): Promise<number> {
     const result = await this.db
-      .prepare('INSERT INTO teams (name, manager_user_id) VALUES (?, ?)')
-      .run([name, managerUserId]);
+      .prepare('INSERT INTO teams (name, manager_user_id, organization_id) VALUES (?, ?, ?)')
+      .run([name, managerUserId, organizationId]);
     return Number(result.lastInsertRowid);
   }
 
-  async listUsers(filter: { matricule?: string; page: number; pageSize: number }): Promise<PaginatedResult<UserProfile>> {
+  async updateTeamMembers(teamId: number, agentUserIds: number[]): Promise<void> {
+    const currentRows = (await this.db
+      .prepare(`
+        SELECT u.id
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        WHERE u.team_id = ? AND r.code = 'agent'
+      `)
+      .all([teamId])) as Array<{ id: number }>;
+    const selectedIds = new Set(agentUserIds);
+
+    for (const row of currentRows) {
+      if (!selectedIds.has(Number(row.id))) {
+        await this.db.prepare('UPDATE users SET team_id = NULL WHERE id = ? AND team_id = ?').run([row.id, teamId]);
+      }
+    }
+
+    for (const userId of agentUserIds) {
+      await this.db.prepare(`
+        UPDATE users
+        SET team_id = ?
+        WHERE id = ? AND is_active = 1
+          AND role_id = (SELECT id FROM roles WHERE code = 'agent')
+      `).run([teamId, userId]);
+    }
+  }
+
+  async deleteTeam(teamId: number): Promise<number> {
+    const members = (await this.db
+      .prepare('SELECT COUNT(*) AS count FROM users WHERE team_id = ?')
+      .get([teamId])) as { count: number };
+    if (Number(members.count) > 0) {
+      throw new ConflictError('Retirez les utilisateurs de cette équipe avant de la supprimer.');
+    }
+    const result = await this.db.prepare('DELETE FROM teams WHERE id = ?').run([teamId]);
+    return Number(result.changes);
+  }
+
+  async listUsers(filter: { matricule?: string; organizationId?: number; page: number; pageSize: number }): Promise<PaginatedResult<UserProfile>> {
     const conditions: string[] = ['1 = 1'];
     const params: Array<string | number> = [];
+
+    if (filter.organizationId !== undefined) {
+      conditions.push('u.organization_id = ?');
+      params.push(filter.organizationId);
+    }
 
     if (filter.matricule && filter.matricule.trim().length > 0) {
       conditions.push("u.matricule LIKE ? ESCAPE '\\\\'");
@@ -198,6 +409,8 @@ export class AdminRepository {
           r.code AS role,
           u.team_id AS teamId,
           t.name AS teamName,
+          u.organization_id AS organizationId,
+          (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
           u.time_zone AS timeZone,
           u.is_active AS isActive,
           u.created_at_utc AS createdAtUtc
@@ -218,6 +431,8 @@ export class AdminRepository {
       email: String(row.email),
       role: String(row.role) as RoleCode,
       teamId: row.teamId !== null ? Number(row.teamId) : null,
+      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
       teamName: row.teamName !== null ? String(row.teamName) : null,
       timeZone: String(row.timeZone),
       isActive: Number(row.isActive) === 1,
@@ -234,6 +449,7 @@ export class AdminRepository {
     email: string;
     role: RoleCode;
     teamId: number | null;
+    organizationId: number | null;
     timeZone: string;
     passwordHash: string;
     createdAtUtc: string;
@@ -247,8 +463,8 @@ export class AdminRepository {
 
     const result = await this.db
       .prepare(`
-        INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, organization_id, time_zone, password_hash, is_active, created_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
       `)
       .run([
         input.matricule,
@@ -257,6 +473,7 @@ export class AdminRepository {
         input.email,
         roleRow.id,
         input.teamId,
+        input.organizationId,
         input.timeZone,
         input.passwordHash,
         input.createdAtUtc,
@@ -344,6 +561,7 @@ export class AdminRepository {
   async insertAuditLog(input: {
     actorUserId: number | null;
     actorMatricule: string | null;
+    organizationId?: number | null;
     action: string;
     targetType: string;
     targetId: string;
@@ -352,12 +570,13 @@ export class AdminRepository {
   }): Promise<void> {
     await this.db
       .prepare(`
-        INSERT INTO audit_logs (actor_user_id, actor_matricule, action, target_type, target_id, details, created_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO audit_logs (actor_user_id, actor_matricule, organization_id, action, target_type, target_id, details, created_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run([
         input.actorUserId,
         input.actorMatricule,
+        input.organizationId ?? null,
         input.action,
         input.targetType,
         input.targetId,
@@ -366,8 +585,15 @@ export class AdminRepository {
       ]);
   }
 
-  async listAuditLogs(page: number, pageSize: number): Promise<PaginatedResult<AuditLogItem>> {
-    const totalRow = (await this.db.prepare('SELECT COUNT(*) AS count FROM audit_logs').get()) as { count: number };
+  async listAuditLogs(page: number, pageSize: number, organizationId?: number): Promise<PaginatedResult<AuditLogItem>> {
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+    if (organizationId !== undefined) {
+      conditions.push('organization_id = ?');
+      params.push(organizationId);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const totalRow = (await this.db.prepare(`SELECT COUNT(*) AS count FROM audit_logs ${where}`).get(params)) as { count: number };
     const total = Number(totalRow.count);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const offset = (page - 1) * pageSize;
@@ -383,10 +609,11 @@ export class AdminRepository {
           details,
           created_at_utc AS createdAtUtc
         FROM audit_logs
+        ${where}
         ORDER BY id DESC
         LIMIT ? OFFSET ?
       `)
-      .all([pageSize, offset])) as Array<Record<string, unknown>>;
+      .all([...params, pageSize, offset])) as Array<Record<string, unknown>>;
 
     return {
       items: rows.map((row) => ({

@@ -97,7 +97,7 @@ export function BalanceOverview({ refreshToken }: BalanceOverviewProps) {
 
   return (
     <section id="balance-history" className="space-y-4">
-      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-white p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <h3 className="text-base font-semibold text-[var(--text-primary)]">
             {messages.balances.historyTitle}
