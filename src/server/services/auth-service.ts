@@ -7,17 +7,12 @@ import { BalanceRepository } from '../repositories/balance-repository';
 import { AdminRepository } from '../repositories/admin-repository';
 import {
   AuthError,
-  ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from '../shared/errors';
 import { logError, logWarn } from '../shared/logger';
 import type {
   AuthSessionResponse,
-  BootstrapAdminInput,
-  BootstrapStatusResponse,
-  RoleCode,
   UserProfile,
 } from '../../shared/types';
 import type { EmailPayload } from './notification-service';
@@ -67,131 +62,6 @@ export class AuthService {
     this.emailSender = options?.emailSender;
   }
 
-  async getBootstrapStatus(): Promise<BootstrapStatusResponse> {
-    const needsBootstrap = await this.authRepo.needsBootstrap();
-    const setupTokenRequired = this.config.nodeEnv === 'production';
-    return {
-      needsBootstrap,
-      setupTokenRequired,
-      setupAvailable:
-        !setupTokenRequired || this.config.adminSetupToken.trim().length >= 32,
-    };
-  }
-
-  async bootstrapAdministrator(
-    input: BootstrapAdminInput,
-  ): Promise<{ initializedCount: number; matricule: string }> {
-    if (this.config.nodeEnv === 'production') {
-      const expectedToken = Buffer.from(this.config.adminSetupToken);
-      const providedToken = Buffer.from(input.setupToken ?? '');
-      if (
-        expectedToken.length < 32 ||
-        expectedToken.length !== providedToken.length ||
-        !crypto.timingSafeEqual(expectedToken, providedToken)
-      ) {
-        throw new ForbiddenError("Le jeton de première configuration est invalide.");
-      }
-    }
-
-    const now = new Date().toISOString();
-    const passwordHash = hashPassword(input.password);
-    await runInTransaction(this.db, async () => {
-      const status = await this.db
-        .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status' FOR UPDATE")
-        .get();
-      const userCount = await this.db.prepare('SELECT COUNT(*) AS count FROM users').get();
-      if (status?.value !== 'pending' || Number(userCount?.count ?? 0) > 0) {
-        throw new ConflictError("L'espace est déjà initialisé.");
-      }
-
-      const role = await this.db.prepare("SELECT id FROM roles WHERE code = 'superadmin'").get();
-      if (!role) {
-        throw new Error("Le rôle super administrateur est absent. Vérifiez les migrations et les données initiales.");
-      }
-      const result = await this.db
-        .prepare(`
-          INSERT INTO users
-          (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc)
-          VALUES (?, ?, ?, ?, ?, NULL, 'Europe/Paris', ?, 1, ?)
-        `)
-        .run([
-          input.matricule,
-          input.firstName,
-          input.lastName,
-          input.email,
-          Number(role.id),
-          passwordHash,
-          now,
-        ]);
-      const userId = result.lastInsertRowid;
-      await this.balanceRepo.setBalanceForUser(userId, 0, now);
-      await this.adminRepo.setConfigValue('bootstrap_status', 'complete', now);
-      await this.adminRepo.insertAuditLog({
-        actorUserId: userId,
-        actorMatricule: input.matricule,
-        action: 'bootstrap_initialized',
-        targetType: 'user',
-        targetId: String(userId),
-        details: 'Création du premier compte super administrateur.',
-        createdAtUtc: now,
-      });
-    });
-
-    return { initializedCount: 1, matricule: input.matricule };
-  }
-
-  async createClient(
-    actor: UserProfile,
-    input: {
-      matricule: string;
-      firstName: string;
-      lastName: string;
-      email: string;
-      role: RoleCode;
-      password: string;
-      teamId: number | null;
-    },
-  ): Promise<{ userId: number; matricule: string }> {
-    // Seul un superadmin peut créer des clients
-    if (actor.role !== 'superadmin') {
-      throw new ForbiddenError('Seul le super administrateur peut créer des comptes clients.');
-    }
-
-    const now = new Date().toISOString();
-    const passwordHash = hashPassword(input.password);
-
-    // Vérifier que le matricule n'existe pas déjà
-    const existing = await this.authRepo.findUserByMatricule(input.matricule);
-    if (existing) {
-      throw new ConflictError('Ce matricule est déjà utilisé.');
-    }
-
-    const result = await runInTransaction(this.db, async () => {
-      const roleRow = await this.db.prepare('SELECT id FROM roles WHERE code = ?').get([input.role]);
-      if (!roleRow) {
-        throw new ValidationError(`Rôle inconnu : ${input.role}`);
-      }
-
-      const insertResult = await this.db
-        .prepare(`INSERT INTO users (matricule, first_name, last_name, email, role_id, team_id, time_zone, password_hash, is_active, created_at_utc) VALUES (?, ?, ?, ?, ?, ?, 'Europe/Paris', ?, 1, ?)`)
-        .run([input.matricule, input.firstName, input.lastName, input.email, Number(roleRow.id), input.teamId, passwordHash, now]);
-      const userId = insertResult.lastInsertRowid;
-      await this.balanceRepo.setBalanceForUser(userId, 0, now);
-      await this.adminRepo.insertAuditLog({
-        actorUserId: actor.id,
-        actorMatricule: actor.matricule,
-        action: 'client_created',
-        targetType: 'user',
-        targetId: String(userId),
-        details: `Création du compte client ${input.matricule} (${input.role}).`,
-        createdAtUtc: now,
-      });
-      return userId;
-    });
-
-    return { userId: Number(result), matricule: input.matricule };
-  }
-
   async login(matricule: string, password: string): Promise<AuthSessionResponse> {
     const user = await this.authRepo.findUserByMatricule(matricule);
     if (!user || !user.isActive) {
@@ -207,7 +77,7 @@ export class AuthService {
     }
 
     if (!user.passwordHash) {
-      throw new AuthError('Compte non initialisé. Veuillez finaliser l\'initialisation.', 'NOT_INITIALIZED');
+      throw new AuthError('Aucun mot de passe n’est configuré pour ce compte. Contactez votre administrateur.', 'NOT_INITIALIZED');
     }
 
     const valid = verifyPassword(password, user.passwordHash);

@@ -362,6 +362,24 @@ const MIGRATIONS: Migration[] = [
       DROP TABLE IF EXISTS organizations;
     `,
   },
+  {
+    version: 11,
+    name: 'organization_scoped_catalog_keys',
+    sql: `
+      ALTER TABLE leave_types DROP INDEX code;
+      CREATE UNIQUE INDEX uq_leave_types_organization_code
+        ON leave_types(organization_id, code);
+      ALTER TABLE holidays DROP INDEX holiday_date;
+      CREATE UNIQUE INDEX uq_holidays_organization_date
+        ON holidays(organization_id, holiday_date);
+    `,
+    rollback: `
+      CREATE UNIQUE INDEX holiday_date ON holidays(holiday_date);
+      ALTER TABLE holidays DROP INDEX uq_holidays_organization_date;
+      CREATE UNIQUE INDEX code ON leave_types(code);
+      ALTER TABLE leave_types DROP INDEX uq_leave_types_organization_code;
+    `,
+  },
 ];
 
 /**

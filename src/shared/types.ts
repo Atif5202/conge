@@ -40,6 +40,15 @@ export interface TeamItem {
   organizationName: string | null;
 }
 
+export interface OrganizationItem {
+  id: number;
+  name: string;
+  code: string;
+  slug: string;
+  isActive: boolean;
+  createdAtUtc: string;
+}
+
 export interface ManagerDashboardSummary {
   teams: TeamItem[];
   totalAgents: number;
@@ -198,21 +207,6 @@ export interface AuthSessionResponse {
   token: string;
   user: UserProfile;
   balanceDays: number;
-}
-
-export interface BootstrapStatusResponse {
-  needsBootstrap: boolean;
-  setupAvailable: boolean;
-  setupTokenRequired: boolean;
-}
-
-export interface BootstrapAdminInput {
-  matricule: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  password: string;
-  setupToken?: string;
 }
 
 export interface ManualBalanceAdjustmentItem {

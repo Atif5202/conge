@@ -12,13 +12,19 @@ import { logError, logInfo, logWarn } from './src/server/shared/logger';
 
 async function startServer() {
   const config = loadEnvConfig();
+  if (config.initialSuperAdmin.password.length < 8) {
+    throw new Error('SUPERADMIN_PASSWORD doit être défini (8 caractères minimum) pour démarrer le serveur.');
+  }
 
   let db: Database | undefined;
   let dbAvailable = false;
+  let databaseConnected = false;
   let schedulerInterval: NodeJS.Timeout | null = null;
 
   try {
     db = openDatabase(config.database);
+    await db.prepare('SELECT 1 AS ok').get();
+    databaseConnected = true;
 
     const migrationResult = await runMigrations(db);
     if (migrationResult.initialized) {
@@ -33,13 +39,23 @@ async function startServer() {
       });
     }
 
-    await seedDatabase(db, config.defaultMonthlyAccrual);
+    await seedDatabase(db, config.defaultMonthlyAccrual, false, config.initialSuperAdmin);
     dbAvailable = true;
     logInfo('database_ready', {
       message: 'Base de données connectée et prête.',
       database: config.database.database,
     });
   } catch (error) {
+    if (databaseConnected) {
+      try {
+        await db?.end();
+      } catch (closeError) {
+        logWarn('database_close_failed', {
+          message: closeError instanceof Error ? closeError.message : String(closeError),
+        });
+      }
+      throw error;
+    }
     dbAvailable = false;
     logWarn('database_unavailable', {
       message:
@@ -177,10 +193,8 @@ async function startServer() {
 }
 
 startServer().catch((error) => {
-  // Même en cas d'erreur critique au démarrage, on tente de lancer le serveur
-  // pour que l'interface reste accessible (mode dégradé sans DB).
   logError('server_startup_failed', {
     message: error instanceof Error ? error.message : String(error),
   });
-  // Ne pas quitter : laisser le processus tourner pour servir les fichiers statiques
+  process.exitCode = 1;
 });

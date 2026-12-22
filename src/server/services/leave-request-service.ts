@@ -49,10 +49,9 @@ export class LeaveRequestService {
   }
 
   async listAllLeaveTypes(organizationId?: number): Promise<LeaveTypeItem[]> {
-    // Keep admin view org-scoped when org is known.
     const items = await this.leaveRepo.listAllLeaveTypes();
     if (organizationId === undefined) return items;
-    return items.filter((i) => i.organizationId === organizationId || i.organizationId === null);
+    return items.filter((item) => item.organizationId === organizationId);
   }
 
   async createLeaveType(input: {

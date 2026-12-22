@@ -59,10 +59,11 @@ serveur. `npm run dev` démarre uniquement le serveur Node/Vite et nécessite qu
 MySQL soit déjà accessible.
 
 Au premier démarrage, les migrations créent le schéma et les données de
-référence (rôles, types de congé par défaut et jours fériés si la table est
-vide). Pour créer le premier compte, ouvrez `http://localhost:3000/connexion`
-et suivez le formulaire d'initialisation. En mode production, le formulaire
-demande `ADMIN_SETUP_TOKEN`.
+référence, puis le serveur crée une seule fois le compte superadministrateur
+défini par `SUPERADMIN_*`. Renseignez `SUPERADMIN_PASSWORD` dans `.env` avant
+de démarrer. La page de connexion reste une connexion normale : seul le
+superadministrateur peut ensuite créer des établissements avec leur compte
+admin initial.
 
 ## Déploiement Docker
 
@@ -87,8 +88,8 @@ depuis `./uploads` et `./data/backups`.
 4. N'ajoutez pas `PORT` : Render le fournit. L'application écoute sur
    `0.0.0.0`.
 5. Après le déploiement, contrôlez
-   `https://<votre-service>.onrender.com/api/health`, puis créez le premier
-   super administrateur depuis l'écran d'initialisation.
+   `https://<votre-service>.onrender.com/api/health`, puis connectez-vous avec
+   le matricule et le mot de passe superadministrateur configurés.
 
 Variables requises pour la production :
 
@@ -98,7 +99,9 @@ Variables requises pour la production :
 | `APP_URL` | URL HTTPS publique du service, sans barre oblique finale. |
 | `CORS_ORIGINS` | Origine(s) autorisée(s), séparées par des virgules; utilisez l'URL publique du service. |
 | `SESSION_SECRET` | Secret stable, aléatoire, 32 caractères minimum. |
-| `ADMIN_SETUP_TOKEN` | Secret distinct, aléatoire, 32 caractères minimum; utilisé pour l'initialisation du premier compte. |
+| `SUPERADMIN_MATRICULE` | Matricule de connexion initial (par défaut `SUPERADMIN`). |
+| `SUPERADMIN_FIRST_NAME`, `SUPERADMIN_LAST_NAME`, `SUPERADMIN_EMAIL` | Identité du superadministrateur initial. |
+| `SUPERADMIN_PASSWORD` | Mot de passe initial, au moins 8 caractères. Le compte n'est créé qu'une fois et le mot de passe n'est pas réinitialisé aux redémarrages. |
 | `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` | Paramètres fournis par l'hébergeur MySQL externe. |
 
 Variables optionnelles : `MYSQL_CONNECTION_LIMIT` (10 par défaut),
@@ -107,7 +110,10 @@ Variables optionnelles : `MYSQL_CONNECTION_LIMIT` (10 par défaut),
 `DB_BACKUP_DIR`. `MYSQL_ROOT_PASSWORD` sert uniquement à Compose local; il ne
 remplace pas les identifiants de connexion à la base externe.
 
-Générez les deux secrets séparément, par exemple avec `openssl rand -hex 32`.
+Générez `SESSION_SECRET` et `SUPERADMIN_PASSWORD` séparément, par exemple avec
+`openssl rand -hex 32`. Conservez le mot de passe superadministrateur dans un
+gestionnaire de secrets; après le premier démarrage, il peut être changé depuis
+l'application sans être remplacé lors des redémarrages.
 La base doit accepter les connexions depuis le Web Service. Le système de
 fichiers du Web Service Render est éphémère : les fichiers de
 `/app/uploads/leave-attachments` ne sont pas garantis après un redéploiement.

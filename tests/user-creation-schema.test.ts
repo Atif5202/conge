@@ -33,3 +33,13 @@ test('non-agent users can still be created without a team', () => {
 
   assert.equal(result.success, true);
 });
+
+test('ordinary administrators cannot create another admin account', () => {
+  const result = createUserSchema.safeParse({
+    ...userInput,
+    role: 'admin',
+    teamId: null,
+  });
+
+  assert.equal(result.success, false);
+});

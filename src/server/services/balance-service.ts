@@ -216,9 +216,15 @@ export class BalanceService {
       reason: string;
     },
   ): Promise<{ adjustmentId: number; newBalance: number }> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ValidationError('Seul l’administrateur d’un établissement peut ajuster les soldes.');
+    }
     const targetUser = await this.authRepo.findUserById(input.userId);
     if (!targetUser) {
       throw new ValidationError('Utilisateur cible introuvable.');
+    }
+    if (targetUser.organizationId !== actor.organizationId) {
+      throw new ValidationError('L’utilisateur cible doit appartenir à votre établissement.');
     }
     if (targetUser.role !== 'agent' || !targetUser.isActive) {
       throw new ValidationError('Seul un agent actif peut recevoir un ajustement de solde.');
@@ -269,6 +275,7 @@ export class BalanceService {
 
   async listManualAdjustments(input: {
     userId?: number;
+    organizationId: number;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<ManualBalanceAdjustmentItem>> {

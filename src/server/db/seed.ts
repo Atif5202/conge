@@ -50,101 +50,31 @@ const SEEDED_HOLIDAYS: Array<[string, string]> = [
   ['2027-12-25', 'Noël'],
 ];
 
-const LEGACY_DEMO_USERS = [
-  ['MAT-0001', 'marc.lefevre@organisation.local'],
-  ['MAT-0101', 'sophie.martin@organisation.local'],
-  ['MAT-0102', 'camille.laurent@organisation.local'],
-  ['MAT-0103', 'thomas.bernard@organisation.local'],
-  ['MAT-0201', 'lucas.petit@organisation.local'],
-  ['MAT-0202', 'nadia.moreau@organisation.local'],
-  ['MAT-0301', 'claire.dubois@organisation.local'],
-] as const;
-
-async function removeUnclaimedLegacyDemoData(db: Database): Promise<void> {
-  const users = await db
-    .prepare('SELECT id, matricule, email, password_hash AS passwordHash FROM users')
-    .all();
-  const expectedIdentities = new Set(LEGACY_DEMO_USERS.map(([matricule, email]) => `${matricule}:${email}`));
-  const isExactUnclaimedDemoSet =
-    users.length === expectedIdentities.size &&
-    users.every(
-      (user) =>
-        user.passwordHash === null &&
-        expectedIdentities.has(`${String(user.matricule)}:${String(user.email)}`),
-    );
-  if (!isExactUnclaimedDemoSet) {
-    return;
-  }
-
-  const safetyChecks = await db
-    .prepare(`
-      SELECT
-        (SELECT COUNT(*) FROM sessions) AS sessions,
-        (SELECT COUNT(*) FROM password_resets) AS passwordResets,
-        (SELECT COUNT(*) FROM notifications) AS notifications,
-        (SELECT COUNT(*) FROM leave_requests) AS leaveRequests,
-        (SELECT COUNT(*) FROM balance_transactions) AS balanceTransactions,
-        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'initial_seed') AS initialTransactions,
-        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'request_consumption') AS requestTransactions,
-        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type = 'monthly_credit') AS monthlyTransactions,
-        (SELECT COUNT(*) FROM balance_transactions WHERE transaction_type NOT IN ('initial_seed', 'request_consumption', 'monthly_credit')) AS otherTransactions,
-        (SELECT COUNT(*) FROM leave_balances) AS leaveBalances,
-        (SELECT COUNT(*) FROM teams) AS teams
-    `)
-    .get();
-  if (
-    Number(safetyChecks?.sessions) !== 0 ||
-    Number(safetyChecks?.passwordResets) !== 0 ||
-    Number(safetyChecks?.notifications) !== 0 ||
-    Number(safetyChecks?.leaveRequests) !== 3 ||
-    Number(safetyChecks?.initialTransactions) !== 7 ||
-    Number(safetyChecks?.requestTransactions) !== 1 ||
-    Number(safetyChecks?.monthlyTransactions) > 7 ||
-    Number(safetyChecks?.otherTransactions) !== 0 ||
-    Number(safetyChecks?.balanceTransactions) !==
-      8 + Number(safetyChecks?.monthlyTransactions) ||
-    Number(safetyChecks?.leaveBalances) !== 7 ||
-    Number(safetyChecks?.teams) !== 2
-  ) {
-    return;
-  }
-
-  const demoTeamCount = await db
-    .prepare('SELECT COUNT(*) AS count FROM teams WHERE name IN (?, ?)')
-    .get(['Support Client', 'Produit & Ingénierie']);
-  if (Number(demoTeamCount?.count) !== 2) {
-    return;
-  }
-
-  await runInTransaction(db, async () => {
-    await db.prepare('DELETE FROM notifications').run();
-    await db.prepare('DELETE FROM balance_transactions').run();
-    await db.prepare('DELETE FROM leave_requests').run();
-    await db.prepare('DELETE FROM leave_balances').run();
-    await db.prepare('UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id IS NOT NULL').run();
-    await db.prepare('DELETE FROM users').run();
-    await db.prepare('DELETE FROM teams').run();
-    await db
-      .prepare("UPDATE app_config SET value = 'pending', updated_at_utc = ? WHERE `key` = 'bootstrap_status'")
-      .run([new Date().toISOString()]);
-  });
-}
-
 export async function seedDatabase(
   db: Database,
   defaultMonthlyAccrual = 2,
   includeDemoData = false,
+  initialSuperAdmin?: {
+    matricule: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+  },
 ): Promise<void> {
-  await removeUnclaimedLegacyDemoData(db);
-  const existingUserCountRow = await db
-    .prepare('SELECT COUNT(*) as count FROM users')
-    .get();
-  const existingUserCount = Number((existingUserCountRow as { count: number })?.count ?? 0);
+  let existingUserCount = 0;
   const now = new Date().toISOString();
   const currentPeriod = getCurrentYearMonthUtc();
-  let defaultOrgId: number;
+  let defaultOrgId: number | null = null;
 
   await runInTransaction(db, async () => {
+    await db
+      .prepare("SELECT value FROM app_config WHERE `key` = 'database_initialized' FOR UPDATE")
+      .get();
+    const existingUserCountRow = await db
+      .prepare('SELECT COUNT(*) AS count FROM users')
+      .get();
+    existingUserCount = Number(existingUserCountRow?.count ?? 0);
     for (const [code, label] of SEEDED_ROLES) {
       const role = await db.prepare('SELECT id FROM roles WHERE code = ?').get([code]);
       if (!role) {
@@ -152,46 +82,57 @@ export async function seedDatabase(
       }
     }
 
-    // Crée l'organisation par défaut si elle n'existe pas encore.
     const defaultOrg = await db
       .prepare("SELECT id FROM organizations WHERE code = 'DEFAULT'")
       .get();
-    if (!defaultOrg) {
+    if (!defaultOrg && (includeDemoData || existingUserCount > 0)) {
       const orgResult = await db.prepare(
         'INSERT INTO organizations (name, code, slug, is_active, created_at_utc) VALUES (?, ?, ?, 1, ?)',
-      ).run(['Organisation par défaut', 'DEFAULT', 'default-org', now]);
+      ).run([
+        includeDemoData ? 'Organisation de démonstration' : 'Organisation historique',
+        'DEFAULT',
+        'default-org',
+        now,
+      ]);
       defaultOrgId = Number(orgResult.lastInsertRowid);
-    } else {
+    } else if (defaultOrg) {
       defaultOrgId = Number(defaultOrg.id);
     }
 
-    // Lie toutes les lignes existantes à l'organisation par défaut.
-    await db.prepare("UPDATE users SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE teams SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE leave_requests SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE leave_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE balance_transactions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE notifications SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE audit_logs SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE sessions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE password_resets SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE leave_types SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE holidays SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE leave_request_attachments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE leave_type_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE manual_balance_adjustments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-    await db.prepare("UPDATE approval_workflow_config SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
-
-    // Les 3 types de congé par défaut sont toujours créés s'ils n'existent pas,
-    // même si d'autres types sont déjà présents en base.
-    const insertLeaveType = db.prepare(
-      'INSERT INTO leave_types (code, label, is_active, is_system, organization_id) VALUES (?, ?, 1, 1, ?) ON DUPLICATE KEY UPDATE is_system = 1',
-    );
-    for (const [code, label] of SEEDED_LEAVE_TYPES) {
-      await insertLeaveType.run([code, label, defaultOrgId]);
+    if (defaultOrgId !== null) {
+      await db.prepare("UPDATE users SET organization_id = ? WHERE organization_id IS NULL AND role_id != (SELECT id FROM roles WHERE code = 'superadmin')").run([defaultOrgId]);
+      await db.prepare("UPDATE teams SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE leave_requests SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE leave_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE balance_transactions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE notifications SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE audit_logs SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE sessions SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE password_resets SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE leave_types SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE holidays SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE leave_request_attachments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE leave_type_balances SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE manual_balance_adjustments SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
+      await db.prepare("UPDATE approval_workflow_config SET organization_id = ? WHERE organization_id IS NULL").run([defaultOrgId]);
     }
 
-    const holidayCount = await db.prepare('SELECT COUNT(*) AS count FROM holidays').get();
+    for (const [code, label] of SEEDED_LEAVE_TYPES) {
+      const existing = await db
+        .prepare('SELECT id FROM leave_types WHERE code = ? AND organization_id <=> ?')
+        .get([code, defaultOrgId]);
+      if (existing) {
+        await db.prepare('UPDATE leave_types SET is_system = 1 WHERE id = ?').run([Number(existing.id)]);
+      } else {
+        await db
+          .prepare('INSERT INTO leave_types (code, label, is_active, is_system, organization_id) VALUES (?, ?, 1, 1, ?)')
+          .run([code, label, defaultOrgId]);
+      }
+    }
+
+    const holidayCount = await db
+      .prepare('SELECT COUNT(*) AS count FROM holidays WHERE organization_id <=> ?')
+      .get([defaultOrgId]);
     if (Number(holidayCount?.count ?? 0) === 0) {
       const insertHoliday = db.prepare(
         'INSERT INTO holidays (holiday_date, label, organization_id) VALUES (?, ?, ?)',
@@ -215,17 +156,69 @@ export async function seedDatabase(
       }
     }
 
-    const bootstrapStatus = await db
-      .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
-      .get();
-    if (!bootstrapStatus) {
+    await db
+      .prepare(`
+        INSERT INTO app_config (\`key\`, value, updated_at_utc)
+        VALUES ('bootstrap_status', ?, ?)
+        ON DUPLICATE KEY UPDATE \`key\` = VALUES(\`key\`)
+      `)
+      .run([existingUserCount > 0 ? 'complete' : 'pending', now]);
+
+    if (initialSuperAdmin) {
+      if (initialSuperAdmin.password.length < 8) {
+        throw new Error('SUPERADMIN_PASSWORD doit contenir au moins 8 caractères.');
+      }
       await db
-        .prepare('INSERT INTO app_config (`key`, value, updated_at_utc) VALUES (?, ?, ?)')
-        .run(['bootstrap_status', existingUserCount > 0 ? 'complete' : 'pending', now]);
+        .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status' FOR UPDATE")
+        .get();
+      const existingSuperAdmin = await db
+        .prepare("SELECT id FROM users WHERE role_id = (SELECT id FROM roles WHERE code = 'superadmin') ORDER BY id LIMIT 1 FOR UPDATE")
+        .get();
+      if (existingSuperAdmin) {
+        await db
+          .prepare("UPDATE users SET organization_id = NULL WHERE role_id = (SELECT id FROM roles WHERE code = 'superadmin')")
+          .run();
+        await db
+          .prepare("UPDATE app_config SET value = 'complete', updated_at_utc = ? WHERE `key` = 'bootstrap_status'")
+          .run([now]);
+      } else {
+        const conflictingUser = await db
+          .prepare('SELECT id FROM users WHERE matricule = ? OR email = ? LIMIT 1')
+          .get([initialSuperAdmin.matricule, initialSuperAdmin.email]);
+        if (conflictingUser) {
+          throw new Error('SUPERADMIN_MATRICULE ou SUPERADMIN_EMAIL est déjà utilisé par un autre compte.');
+        }
+        const role = await db.prepare("SELECT id FROM roles WHERE code = 'superadmin'").get();
+        const result = await db
+          .prepare(`
+            INSERT INTO users
+            (matricule, first_name, last_name, email, role_id, team_id, organization_id, time_zone, password_hash, is_active, created_at_utc)
+            VALUES (?, ?, ?, ?, ?, NULL, NULL, 'Europe/Paris', ?, 1, ?)
+          `)
+          .run([
+            initialSuperAdmin.matricule,
+            initialSuperAdmin.firstName,
+            initialSuperAdmin.lastName,
+            initialSuperAdmin.email,
+            Number(role?.id),
+            hashPassword(initialSuperAdmin.password),
+            now,
+          ]);
+        await db
+          .prepare('INSERT INTO leave_balances (user_id, organization_id, available_days, updated_at_utc) VALUES (?, NULL, 0, ?)')
+          .run([result.lastInsertRowid, now]);
+        await db
+          .prepare("UPDATE app_config SET value = 'complete', updated_at_utc = ? WHERE `key` = 'bootstrap_status'")
+          .run([now]);
+        await db.prepare(`
+          INSERT INTO audit_logs (actor_user_id, actor_matricule, organization_id, action, target_type, target_id, details, created_at_utc)
+          VALUES (?, ?, NULL, 'bootstrap_initialized', 'user', ?, 'Création automatique du compte super administrateur.', ?)
+        `).run([result.lastInsertRowid, initialSuperAdmin.matricule, String(result.lastInsertRowid), now]);
+      }
     }
   });
 
-  if (!includeDemoData || existingUserCount > 0) {
+  if (!includeDemoData || existingUserCount > 0 || defaultOrgId === null) {
     return;
   }
 

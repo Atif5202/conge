@@ -1,6 +1,5 @@
 import { Router, type RequestHandler } from 'express';
 import {
-  bootstrapSchema,
   changePasswordSchema,
   loginSchema,
   resetConfirmSchema,
@@ -27,20 +26,6 @@ export function createAuthRouter(
           : '';
       return rawMatricule ? `${ip}:${rawMatricule}` : ip;
     },
-  });
-
-  router.get('/bootstrap-status', async (_req, res) => {
-    res.json(await authService.getBootstrapStatus());
-  });
-
-  router.post('/bootstrap', authRateLimiter, async (req, res, next) => {
-    try {
-      const parsed = bootstrapSchema.parse(req.body);
-      const result = await authService.bootstrapAdministrator(parsed);
-      res.status(200).json(result);
-    } catch (error) {
-      next(error);
-    }
   });
 
   router.post('/login', authRateLimiter, accountRateLimiter, async (req, res, next) => {

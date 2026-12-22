@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import {
   approvalWorkflowConfigSchema,
   createHolidaySchema,
+  createEstablishmentSchema,
   createLeaveTypeSchema,
   createTeamSchema,
   createUserSchema,
@@ -29,7 +30,7 @@ export function createHrRouter(
   requireAuth: RequestHandler,
 ): Router {
   const router = Router();
-  const hrOrAdmin = requireRole('hr', 'admin', 'superadmin');
+  const hrOrAdmin = requireRole('hr', 'admin');
 
   router.get('/balances', requireAuth, hrOrAdmin, async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -95,7 +96,7 @@ export function createAdminRouter(
   requireAuth: RequestHandler,
 ): Router {
   const router = Router();
-  const adminOnly = requireRole('admin', 'superadmin');
+  const adminOnly = requireRole('admin');
 
   router.get('/dashboard-summary', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -399,22 +400,23 @@ export function createAdminRouter(
   });
 
   /* ---------- Manual Balance Adjustment ---------- */
-  router.post('/balances/adjust', requireAuth, adminOnly, async (req, res, next) => {
+  router.post('/balances/adjust', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const parsed = manualBalanceAdjustmentSchema.parse(req.body);
-      const result = await balanceService.createManualAdjustment((req as AuthenticatedRequest).user!, parsed);
+      const result = await balanceService.createManualAdjustment(req.user!, parsed);
       res.status(201).json(result);
     } catch (error) {
       next(error);
     }
   });
 
-  router.get('/balances/adjustments', requireAuth, adminOnly, async (req, res, next) => {
+  router.get('/balances/adjustments', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
       const rawUserId = typeof req.query.userId === 'string' ? Number(req.query.userId) : undefined;
       const result = await balanceService.listManualAdjustments({
         userId: rawUserId,
+        organizationId: req.user!.organizationId!,
         page,
         pageSize,
       });
@@ -449,6 +451,33 @@ export function createAdminRouter(
       const parsed = createHolidaySchema.parse(req.body);
       const updated = await adminService.updateHoliday((req as AuthenticatedRequest).user!, holidayId, parsed.holidayDate, parsed.label);
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  return router;
+}
+
+export function createSuperAdminRouter(
+  adminService: AdminService,
+  requireAuth: RequestHandler,
+): Router {
+  const router = Router();
+  const superAdminOnly = requireRole('superadmin');
+
+  router.get('/organizations', requireAuth, superAdminOnly, async (_req, res, next) => {
+    try {
+      res.json({ items: await adminService.listOrganizations() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/organizations', requireAuth, superAdminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const parsed = createEstablishmentSchema.parse(req.body);
+      res.status(201).json(await adminService.createEstablishment(req.user!, parsed));
     } catch (error) {
       next(error);
     }

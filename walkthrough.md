@@ -10,10 +10,12 @@ consulter [README.md](./README.md).
    README pour les prérequis Docker Compose).
 2. Le serveur applique les migrations, ajoute les données de référence
    manquantes et démarre sur `http://localhost:3000`.
-3. La base neuve ne contient pas de comptes d'employés de démonstration.
-   Ouvrir `/connexion` et utiliser l'initialisation pour créer le premier
-   super administrateur. En production, renseigner `ADMIN_SETUP_TOKEN`.
-4. Depuis l'administration, créer les comptes et équipes nécessaires.
+3. La base neuve ne contient pas de comptes d'employés de démonstration. Au
+   premier démarrage, le serveur crée une seule fois le superadministrateur
+   configuré par `SUPERADMIN_*`; `SUPERADMIN_PASSWORD` doit être défini.
+4. Se connecter normalement. Le superadministrateur crée chaque établissement
+   et son premier admin; cet admin crée ensuite ses managers, employés et
+   équipes.
 
 Les routes de l'application sont protégées selon le rôle et, pour les
 managers, selon les équipes qui leur sont rattachées. L'API est également
@@ -60,8 +62,9 @@ recrédite le solde.
   configuration du workflow et acquisition mensuelle; consulter les exports,
   les journaux d'audit et les notifications e-mail. Les ajustements manuels de
   solde sont possibles avec un motif et sont historisés.
-- **Super administrateur** : accéder à son espace dédié et aux opérations de
-  plateforme.
+- **Super administrateur** : créer et consulter les établissements et leurs
+  comptes admins initiaux. Les admins ne peuvent gérer que leurs propres
+  utilisateurs, équipes et données de référence.
 
 Le taux de crédit mensuel est configurable. Le serveur exécute le crédit et
 rattrape au démarrage les périodes manquées. Les crédits sont idempotents par

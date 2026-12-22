@@ -63,7 +63,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
       setNewEmail('');
       setNewTeamId('');
       setNewPassword('');
-      await onSuccess('Agent créé.');
+      await onSuccess('Utilisateur créé.');
     } catch (err) {
       onError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
     }
@@ -111,7 +111,6 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
             { value: 'agent', label: messages.roles.agent },
             { value: 'manager', label: messages.roles.manager },
             { value: 'hr', label: messages.roles.hr },
-            { value: 'admin', label: messages.roles.admin },
           ]}
           onChange={(e) => setNewRole(e.target.value as RoleCode)}
         />

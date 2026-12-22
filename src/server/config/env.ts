@@ -19,7 +19,11 @@ const envSchema = z.object({
   MYSQL_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
   DB_BACKUP_DIR: z.string().trim().min(1).default('./data/backups'),
   SESSION_SECRET: z.string().optional().default(''),
-  ADMIN_SETUP_TOKEN: z.string().optional().default(''),
+  SUPERADMIN_MATRICULE: z.string().trim().min(3).max(32).regex(/^[A-Za-z0-9-]+$/).default('SUPERADMIN'),
+  SUPERADMIN_FIRST_NAME: z.string().trim().min(1).max(80).default('Super'),
+  SUPERADMIN_LAST_NAME: z.string().trim().min(1).max(80).default('Administrateur'),
+  SUPERADMIN_EMAIL: z.string().trim().email().max(160).default('superadmin@conge.local'),
+  SUPERADMIN_PASSWORD: z.string().max(128).default(''),
   DEFAULT_MONTHLY_ACCRUAL: z.coerce.number().min(0.5).max(10).default(2),
   LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
   LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
@@ -41,7 +45,13 @@ export interface AppEnvConfig {
   database: MysqlConnectionConfig;
   dbBackupDir: string;
   sessionSecret: string;
-  adminSetupToken: string;
+  initialSuperAdmin: {
+    matricule: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+  };
   defaultMonthlyAccrual: number;
   lockoutMaxAttempts: number;
   lockoutMinutes: number;
@@ -108,7 +118,13 @@ export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvCo
     },
     dbBackupDir: parsed.DB_BACKUP_DIR,
     sessionSecret,
-    adminSetupToken: parsed.ADMIN_SETUP_TOKEN,
+    initialSuperAdmin: {
+      matricule: parsed.SUPERADMIN_MATRICULE.toUpperCase(),
+      firstName: parsed.SUPERADMIN_FIRST_NAME,
+      lastName: parsed.SUPERADMIN_LAST_NAME,
+      email: parsed.SUPERADMIN_EMAIL,
+      password: parsed.SUPERADMIN_PASSWORD,
+    },
     defaultMonthlyAccrual: parsed.DEFAULT_MONTHLY_ACCRUAL,
     lockoutMaxAttempts: parsed.LOCKOUT_MAX_ATTEMPTS,
     lockoutMinutes: parsed.LOCKOUT_MINUTES,

@@ -91,12 +91,6 @@ export const frMessages = {
     resetRequestedInfo: 'Si ce matricule existe, un message de réinitialisation a été envoyé à son adresse e-mail.',
     resetEmailUnavailable: 'La réinitialisation par e-mail n’est pas disponible. Contactez votre administrateur.',
     resetSuccessInfo: 'Mot de passe mis à jour. Vous pouvez vous connecter.',
-    bootstrapTitle: 'Initialisation de l\'espace',
-    bootstrapSubtitle:
-      'Créez le compte du premier administrateur. Les autres comptes seront ajoutés ensuite depuis l’administration.',
-    bootstrapButton: 'Créer le compte administrateur',
-    bootstrapUnavailable:
-      'La première configuration est désactivée. Définissez ADMIN_SETUP_TOKEN (32 caractères minimum) côté serveur, puis rechargez cette page.',
   },
   balances: {
     currentBalanceLabel: 'Solde disponible',

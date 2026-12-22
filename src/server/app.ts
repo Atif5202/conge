@@ -5,7 +5,7 @@ import type { AppEnvConfig } from './config/env';
 import { createAuthMiddleware } from './middleware/auth-middleware';
 import { createCsrfMiddleware } from './middleware/csrf-middleware';
 import type { AuthenticatedRequest } from './middleware/auth-middleware';
-import { createAdminRouter, createHrRouter } from './routes/admin-routes';
+import { createAdminRouter, createHrRouter, createSuperAdminRouter } from './routes/admin-routes';
 import { createApprovalRouter } from './routes/approval-routes';
 import { createAuthRouter } from './routes/auth-routes';
 import { createBalanceRouter } from './routes/balance-routes';
@@ -165,15 +165,15 @@ export function createApiApp(
   // Protection CSRF sur toutes les routes API mutatives.
   app.use('/api', createCsrfMiddleware());
 
-  // Page d'initialisation de la base de données (réservée à l'administrateur authentifié)
+  // Page de maintenance réservée au superadministrateur.
   app.get('/setup-db', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      if (!req.user || !['admin', 'superadmin'].includes(req.user.role)) {
-        res.status(403).json({ error: 'Accès réservé aux administrateurs.', code: 'FORBIDDEN' });
+      if (!req.user || req.user.role !== 'superadmin') {
+        res.status(403).json({ error: 'Accès réservé aux superadministrateurs.', code: 'FORBIDDEN' });
         return;
       }
       const migrationResult = await runMigrations(dbForServices);
-      await seedDatabase(dbForServices, 2);
+      await seedDatabase(dbForServices, config.defaultMonthlyAccrual, false, config.initialSuperAdmin);
 
       const html = `
 <!DOCTYPE html>
@@ -198,7 +198,7 @@ export function createApiApp(
     <h1>Base de données initialisée</h1>
     <p class="success">✓ Toutes les tables ont été créées avec succès.</p>
     <p>Migration exécutée : <code>${migrationResult.initialized ? 'première initialisation' : 'déjà initialisée'}</code></p>
-    <p>Seed exécuté : rôles, types de congé, jours fériés, utilisateurs de démonstration.</p>
+    <p>Seed exécuté : rôles, données de référence et compte superadministrateur initial.</p>
     <p><a href="/">Retour à l'application</a></p>
   </div>
 </body>
@@ -248,6 +248,7 @@ export function createApiApp(
       requireAuth,
     ),
   );
+  app.use('/api/super-admin', createSuperAdminRouter(adminService, requireAuth));
 
   // Rollback de migration (réservé aux super administrateurs).
   app.post('/api/migrations/rollback', requireAuth, async (req: AuthenticatedRequest, res, next) => {

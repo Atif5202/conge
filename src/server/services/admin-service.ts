@@ -4,13 +4,14 @@ import { runInTransaction } from '../db/connection';
 import { AdminRepository } from '../repositories/admin-repository';
 import { AuthRepository } from '../repositories/auth-repository';
 import { BalanceRepository } from '../repositories/balance-repository';
-import { ConflictError, NotFoundError, ValidationError } from '../shared/errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../shared/errors';
 import type {
   AppConfigItem,
   ApprovalWorkflowConfigItem,
   AuditLogItem,
   HolidayItem,
   ManualBalanceAdjustmentItem,
+  OrganizationItem,
   PaginatedResult,
   RoleCode,
   TeamItem,
@@ -71,6 +72,9 @@ export class AdminService {
   }
 
   async createHoliday(actor: UserProfile, holidayDate: string, label: string): Promise<HolidayItem> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses jours fériés.');
+    }
     const existing = await this.adminRepo.listHolidayDates(actor.organizationId ?? undefined);
     if (existing.includes(holidayDate)) {
       throw new ConflictError('Un jour férié existe déjà à cette date.');
@@ -91,8 +95,11 @@ export class AdminService {
   }
 
   async deleteHoliday(actor: UserProfile, holidayId: number): Promise<void> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses jours fériés.');
+    }
     const existing = await this.adminRepo.findHolidayById(holidayId);
-    if (!existing || (actor.organizationId != null && existing.organizationId != null && existing.organizationId !== actor.organizationId)) {
+    if (!existing || actor.organizationId === null || existing.organizationId !== actor.organizationId) {
       throw new ValidationError('Jour férié introuvable.');
     }
     const deleted = await this.adminRepo.deleteHoliday(holidayId);
@@ -117,11 +124,14 @@ export class AdminService {
     holidayDate: string,
     label: string,
   ): Promise<HolidayItem> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses jours fériés.');
+    }
     const existing = await this.adminRepo.findHolidayById(holidayId);
-    if (!existing || (actor.organizationId != null && existing.organizationId != null && existing.organizationId !== actor.organizationId)) {
+    if (!existing || actor.organizationId === null || existing.organizationId !== actor.organizationId) {
       throw new NotFoundError('Jour férié introuvable.');
     }
-    const dateConflict = await this.adminRepo.findHolidayByDate(holidayDate);
+    const dateConflict = await this.adminRepo.findHolidayByDate(holidayDate, actor.organizationId);
     if (dateConflict && dateConflict.id !== holidayId) {
       throw new ConflictError('Un jour férié existe déjà à cette date.');
     }
@@ -148,9 +158,12 @@ export class AdminService {
   }
 
   async createTeam(actor: UserProfile, name: string, managerUserId: number | null): Promise<TeamItem[]> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses équipes.');
+    }
     if (managerUserId !== null) {
       const candidate = await this.adminRepo.findManagerCandidateById(managerUserId);
-      if (!candidate || !candidate.isActive) {
+      if (!candidate || !candidate.isActive || candidate.organizationId !== actor.organizationId) {
         throw new ValidationError('Le manager spécifié est introuvable ou inactif.');
       }
       if (candidate.role !== 'manager' && candidate.role !== 'admin') {
@@ -186,6 +199,142 @@ export class AdminService {
     return this.adminRepo.listUsers(filter);
   }
 
+  async listOrganizations(): Promise<OrganizationItem[]> {
+    return this.adminRepo.listOrganizations();
+  }
+
+  async createEstablishment(
+    actor: UserProfile,
+    input: {
+      name: string;
+      code: string;
+      admin: {
+        matricule: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+        initialPassword: string;
+      };
+    },
+  ): Promise<{ organization: OrganizationItem; admin: UserProfile }> {
+    if (actor.role !== 'superadmin') {
+      throw new ForbiddenError('Seul un superadministrateur peut créer un établissement.');
+    }
+
+    const existingAdmin = await this.db
+      .prepare('SELECT id FROM users WHERE matricule = ? OR email = ? LIMIT 1')
+      .get([input.admin.matricule, input.admin.email]);
+    if (existingAdmin) {
+      throw new ConflictError('Le matricule ou l’adresse e-mail de l’administrateur est déjà utilisé.');
+    }
+
+    const nowUtc = new Date().toISOString();
+    const slug = input.code.toLowerCase();
+    const created = await runInTransaction(this.db, async () => {
+      let organizationId: number;
+      try {
+        organizationId = await this.adminRepo.createOrganization(input.name, input.code, slug, nowUtc);
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Un établissement utilise déjà ce code.');
+        }
+        throw error;
+      }
+
+      const defaultOrganization = await this.db
+        .prepare("SELECT id FROM organizations WHERE code = 'DEFAULT'")
+        .get();
+      const defaultOrganizationId = defaultOrganization ? Number(defaultOrganization.id) : null;
+      const templateOrganizationFor = async (table: 'leave_types' | 'holidays'): Promise<number | null> => {
+        const globalCount = await this.db
+          .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE organization_id IS NULL`)
+          .get();
+        if (Number(globalCount?.count ?? 0) > 0) {
+          return null;
+        }
+        if (defaultOrganizationId === null) {
+          return null;
+        }
+        const defaultCount = await this.db
+          .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE organization_id = ?`)
+          .get([defaultOrganizationId]);
+        return Number(defaultCount?.count ?? 0) > 0 ? defaultOrganizationId : null;
+      };
+      const leaveTypeTemplateId = await templateOrganizationFor('leave_types');
+      const holidayTemplateId = await templateOrganizationFor('holidays');
+      await this.db.prepare(`
+        INSERT INTO leave_types (code, label, is_active, is_system, organization_id)
+        SELECT code, label, is_active, is_system, ?
+        FROM leave_types
+        WHERE organization_id <=> ?
+      `).run([organizationId, leaveTypeTemplateId]);
+      await this.db.prepare(`
+        INSERT INTO holidays (holiday_date, label, organization_id)
+        SELECT holiday_date, label, ?
+        FROM holidays
+        WHERE organization_id <=> ?
+      `).run([organizationId, holidayTemplateId]);
+
+      let adminId: number;
+      try {
+        adminId = await this.adminRepo.createUser({
+          matricule: input.admin.matricule,
+          firstName: input.admin.firstName,
+          lastName: input.admin.lastName,
+          email: input.admin.email,
+          role: 'admin',
+          teamId: null,
+          organizationId,
+          timeZone: 'Europe/Paris',
+          passwordHash: hashPassword(input.admin.initialPassword),
+          createdAtUtc: nowUtc,
+        });
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Le matricule ou l’adresse e-mail de l’administrateur est déjà utilisé.');
+        }
+        throw error;
+      }
+      await this.balanceRepo.setBalanceForUser(adminId, 0, nowUtc);
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        organizationId,
+        action: 'establishment_created',
+        targetType: 'organization',
+        targetId: String(organizationId),
+        details: `Création de l’établissement ${input.name} et de son administrateur ${input.admin.matricule}.`,
+        createdAtUtc: nowUtc,
+      });
+      return { organizationId, adminId };
+    });
+
+    const organization = (await this.adminRepo.listOrganizations())
+      .find((item) => item.id === created.organizationId);
+    const createdAdmin = await this.authRepo.findUserById(created.adminId);
+    if (!organization || !createdAdmin) {
+      throw new Error('L’établissement ou son administrateur créé n’a pas pu être rechargé.');
+    }
+    return {
+      organization,
+      admin: {
+        id: createdAdmin.id,
+        matricule: createdAdmin.matricule,
+        firstName: createdAdmin.firstName,
+        lastName: createdAdmin.lastName,
+        email: createdAdmin.email,
+        role: createdAdmin.role,
+        teamId: createdAdmin.teamId,
+        teamName: createdAdmin.teamName,
+        organizationId: createdAdmin.organizationId,
+        organizationName: createdAdmin.organizationName,
+        timeZone: createdAdmin.timeZone,
+        isActive: createdAdmin.isActive,
+        createdAtUtc: createdAdmin.createdAtUtc,
+      },
+    };
+  }
+
   async createUser(
     actor: UserProfile,
     input: {
@@ -199,6 +348,12 @@ export class AdminService {
       initialPassword: string;
     },
   ): Promise<UserProfile> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut créer ses utilisateurs.');
+    }
+    if (input.role === 'admin' || input.role === 'superadmin') {
+      throw new ValidationError('Un administrateur peut uniquement créer des managers, des agents ou des comptes RH.');
+    }
     if (await this.authRepo.findUserByMatricule(input.matricule)) {
       throw new ConflictError('Ce matricule est déjà attribué.');
     }
@@ -210,8 +365,11 @@ export class AdminService {
       if (!(await this.adminRepo.isTeamAssignableToAgent(input.teamId, actor.organizationId ?? null))) {
         throw new ValidationError('L\'équipe doit être gérée par un manager actif de votre établissement.');
       }
-    } else if (input.teamId !== null && !(await this.adminRepo.findTeamById(input.teamId))) {
-      throw new ValidationError('L\'équipe sélectionnée est introuvable.');
+    } else if (input.teamId !== null) {
+      const team = await this.adminRepo.findTeamById(input.teamId);
+      if (!team || team.organizationId !== actor.organizationId) {
+        throw new ValidationError('L\'équipe sélectionnée est introuvable dans votre établissement.');
+      }
     }
 
     const nowUtc = new Date().toISOString();
@@ -232,8 +390,11 @@ export class AdminService {
           passwordHash,
           createdAtUtc: nowUtc,
         });
-      } catch {
-        throw new ConflictError('Matricule ou adresse e-mail déjà utilisé.');
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Matricule ou adresse e-mail déjà utilisé.');
+        }
+        throw error;
       }
 
       await this.balanceRepo.setBalanceForUser(newId, 0, nowUtc);
@@ -281,14 +442,17 @@ export class AdminService {
     teamId: number,
     input: { name?: string; managerUserId?: number | null },
   ): Promise<TeamItem[]> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses équipes.');
+    }
     const existing = await this.adminRepo.findTeamById(teamId);
-    if (!existing) {
+    if (!existing || existing.organizationId !== actor.organizationId) {
       throw new NotFoundError('Équipe introuvable.');
     }
 
     if (input.managerUserId !== undefined && input.managerUserId !== null) {
       const candidate = await this.adminRepo.findManagerCandidateById(input.managerUserId);
-      if (!candidate || !candidate.isActive) {
+      if (!candidate || !candidate.isActive || candidate.organizationId !== actor.organizationId) {
         throw new ValidationError('Le manager spécifié est introuvable ou inactif.');
       }
       if (candidate.role !== 'manager' && candidate.role !== 'admin') {
@@ -317,18 +481,22 @@ export class AdminService {
       });
     });
 
-    return this.adminRepo.listTeams();
+    return this.adminRepo.listTeams(actor.organizationId);
   }
 
   async updateTeamMembers(actor: UserProfile, teamId: number, agentUserIds: number[]): Promise<void> {
-    if (!(await this.adminRepo.findTeamById(teamId))) {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses équipes.');
+    }
+    const team = await this.adminRepo.findTeamById(teamId);
+    if (!team || team.organizationId !== actor.organizationId) {
       throw new NotFoundError('Équipe introuvable.');
     }
 
     const candidates = await Promise.all(
       agentUserIds.map((userId) => this.adminRepo.findManagerCandidateById(userId)),
     );
-    if (candidates.some((candidate) => !candidate || !candidate.isActive || candidate.role !== 'agent')) {
+    if (candidates.some((candidate) => !candidate || !candidate.isActive || candidate.role !== 'agent' || candidate.organizationId !== actor.organizationId)) {
       throw new ValidationError('Tous les membres sélectionnés doivent être des agents actifs.');
     }
 
@@ -349,8 +517,15 @@ export class AdminService {
   }
 
   async deleteTeam(actor: UserProfile, teamId: number): Promise<void> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut gérer ses équipes.');
+    }
     const nowUtc = new Date().toISOString();
     await runInTransaction(this.db, async () => {
+      const team = await this.adminRepo.findTeamById(teamId);
+      if (!team || team.organizationId !== actor.organizationId) {
+        throw new NotFoundError('Équipe introuvable.');
+      }
       const deleted = await this.adminRepo.deleteTeam(teamId);
       if (deleted === 0) {
         throw new NotFoundError('Équipe introuvable.');
@@ -386,6 +561,9 @@ export class AdminService {
     if (!target) {
       throw new NotFoundError('Agent introuvable.');
     }
+    if (actor.role !== 'admin' || actor.organizationId === null || target.organizationId !== actor.organizationId) {
+      throw new ForbiddenError('Vous pouvez uniquement gérer les utilisateurs de votre établissement.');
+    }
 
     if (target.id === actor.id && input.isActive === false) {
       throw new ValidationError('Un administrateur ne peut pas désactiver son propre compte.');
@@ -395,8 +573,11 @@ export class AdminService {
       throw new ValidationError('Un administrateur ne peut pas rétrograder son propre rôle.');
     }
 
-    if (input.teamId !== undefined && input.teamId !== null && !(await this.adminRepo.findTeamById(input.teamId))) {
-      throw new ValidationError('L\'équipe sélectionnée est introuvable.');
+    if (input.teamId !== undefined && input.teamId !== null) {
+      const team = await this.adminRepo.findTeamById(input.teamId);
+      if (!team || team.organizationId !== actor.organizationId) {
+        throw new ValidationError('L\'équipe sélectionnée est introuvable dans votre établissement.');
+      }
     }
 
     let roleId: number | undefined;
@@ -421,8 +602,11 @@ export class AdminService {
           isActive: input.isActive,
           unlockAccount: input.unlockAccount,
         });
-      } catch {
-        throw new ConflictError('Adresse e-mail déjà utilisée par un autre agent.');
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Adresse e-mail déjà utilisée par un autre agent.');
+        }
+        throw error;
       }
 
       if (input.isActive === false) {
@@ -475,6 +659,9 @@ export class AdminService {
     const target = await this.authRepo.findUserById(targetUserId);
     if (!target) {
       throw new NotFoundError('Utilisateur cible introuvable.');
+    }
+    if (actor.role !== 'admin' || actor.organizationId === null || target.organizationId !== actor.organizationId) {
+      throw new ForbiddenError('Vous pouvez uniquement gérer les utilisateurs de votre établissement.');
     }
 
     const nowUtc = new Date().toISOString();

@@ -19,15 +19,6 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Le mot de passe est requis').max(128),
 });
 
-export const bootstrapSchema = z.object({
-  matricule: matriculeSchema,
-  firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
-  lastName: z.string().trim().min(1, 'Le nom est requis').max(80),
-  email: z.string().trim().email('Adresse e-mail invalide').max(160),
-  password: passwordSchema,
-  setupToken: z.string().max(256).optional(),
-});
-
 export const resetRequestSchema = z.object({
   matricule: matriculeSchema,
 });
@@ -92,13 +83,25 @@ export const createUserSchema = z.object({
   firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
   lastName: z.string().trim().min(1, 'Le nom est requis').max(80),
   email: z.string().trim().email('Adresse e-mail invalide').max(160),
-  role: z.enum(['agent', 'manager', 'hr', 'admin']),
+  role: z.enum(['agent', 'manager', 'hr']),
   teamId: z.number().int().positive().nullable(),
   timeZone: z.string().trim().min(2).max(64).default('Europe/Paris'),
   initialPassword: passwordSchema,
 }).refine((input) => input.role !== 'agent' || input.teamId !== null, {
   message: 'Un agent doit être associé à une équipe gérée par un manager.',
   path: ['teamId'],
+});
+
+export const createEstablishmentSchema = z.object({
+  name: z.string().trim().min(2, 'Le nom de l’établissement est requis').max(128),
+  code: z.string().trim().min(2).max(64).regex(/^[A-Za-z0-9_-]+$/).transform((value) => value.toUpperCase()),
+  admin: z.object({
+    matricule: matriculeSchema,
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+    email: z.string().trim().email().max(160),
+    initialPassword: passwordSchema,
+  }),
 });
 
 export const createHolidaySchema = z.object({
@@ -138,7 +141,7 @@ export const updateUserSchema = z
     firstName: z.string().trim().min(1, 'Le prénom est requis').max(80).optional(),
     lastName: z.string().trim().min(1, 'Le nom est requis').max(80).optional(),
     email: z.string().trim().email('Adresse e-mail invalide').max(160).optional(),
-    role: z.enum(['agent', 'manager', 'hr', 'admin']).optional(),
+    role: z.enum(['agent', 'manager', 'hr']).optional(),
     teamId: z.number().int().positive().nullable().optional(),
     timeZone: z.string().trim().min(2).max(64).optional(),
     isActive: z.boolean().optional(),

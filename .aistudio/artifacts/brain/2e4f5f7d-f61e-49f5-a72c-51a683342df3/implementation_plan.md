@@ -62,9 +62,12 @@ de navigation côté client.
 
 ## Authentification, notifications et interface
 
-- Le premier compte super administrateur est créé via l'écran d'initialisation.
-  En production, cette opération nécessite un `ADMIN_SETUP_TOKEN` d'au moins
-  32 caractères.
+- Le premier compte super administrateur est créé automatiquement une seule
+  fois depuis les variables `SUPERADMIN_*`; son mot de passe n'est pas réinitialisé
+  au redémarrage. La page de connexion ne permet pas de créer de compte.
+- Seul le superadministrateur crée des établissements et leur compte admin
+  initial. L'admin d'un établissement peut créer ses managers, agents et comptes
+  RH; ses opérations et catalogues sont limités à cet établissement.
 - Les mots de passe sont hachés avec `scrypt`; l'authentification utilise des
   sessions à durée limitée, des limites de débit et un verrouillage temporaire
   après échecs répétés. Le flux de réinitialisation peut envoyer un e-mail via

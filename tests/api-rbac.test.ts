@@ -23,7 +23,13 @@ import { fetchWithCsrf as fetch } from './csrf-fetch';
 async function startTestServer() {
   const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2, true);
+  await seedDatabase(db, 2, true, {
+    matricule: 'SUPERADMIN',
+    firstName: 'Super',
+    lastName: 'Administrateur',
+    email: 'superadmin@example.test',
+    password: 'TestPassword123!',
+  });
   await prepareDemoAccountsForTest(db, 'TestPassword123!');
   const config = loadEnvConfig({
     PORT: '0',
@@ -69,7 +75,8 @@ async function loginAs(baseUrl: string, matricule: string, password: string) {
 test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject, cancel', async () => {
   const ctx = await startTestServer();
   try {
-    // Accounts in this test are isolated test fixtures, not production bootstrap accounts.
+    const bootstrapStatus = await fetch(`${ctx.baseUrl}/auth/bootstrap-status`);
+    assert.equal(bootstrapStatus.status, 404);
     const bootstrapRes = await fetch(`${ctx.baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -81,27 +88,96 @@ test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject,
         password: 'TestPassword123!',
       }),
     });
-    assert.equal(bootstrapRes.status, 409);
+    assert.equal(bootstrapRes.status, 404);
 
-    // The bootstrap endpoint remains closed when any account already exists.
-    const dupBootstrap = await fetch(`${ctx.baseUrl}/auth/bootstrap`, {
+    const superAdmin = await loginAs(ctx.baseUrl, 'SUPERADMIN', 'TestPassword123!');
+    const organizationsRes = await fetch(`${ctx.baseUrl}/super-admin/organizations`, {
+      headers: { Authorization: `Bearer ${superAdmin.token}` },
+    });
+    assert.equal(organizationsRes.status, 200);
+    assert.deepEqual((await organizationsRes.json()).items, []);
+
+    const createOrganizationRes = await fetch(`${ctx.baseUrl}/super-admin/organizations`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${superAdmin.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        matricule: 'MAT-9999',
-        firstName: 'Test',
-        lastName: 'Admin',
-        email: 'test.admin@organisation.local',
-        password: 'TestPassword123!',
+        name: 'Établissement Alpha',
+        code: 'ALPHA',
+        admin: {
+          matricule: 'ALPHA-ADMIN',
+          firstName: 'Alex',
+          lastName: 'Admin',
+          email: 'alpha.admin@example.test',
+          initialPassword: 'AlphaPassword123!',
+        },
       }),
     });
-    assert.equal(dupBootstrap.status, 409);
+    assert.equal(createOrganizationRes.status, 201);
+    const createdOrganization = await createOrganizationRes.json();
+    assert.equal(createdOrganization.organization.code, 'ALPHA');
+    assert.equal(createdOrganization.admin.role, 'admin');
+
+    const establishmentAdmin = await loginAs(ctx.baseUrl, 'ALPHA-ADMIN', 'AlphaPassword123!');
+    const tenantUsersRes = await fetch(`${ctx.baseUrl}/admin/users`, {
+      headers: { Authorization: `Bearer ${establishmentAdmin.token}` },
+    });
+    assert.equal(tenantUsersRes.status, 200);
+    const tenantUsers = await tenantUsersRes.json();
+    assert.equal(tenantUsers.total, 1);
+    assert.equal(tenantUsers.items[0].matricule, 'ALPHA-ADMIN');
+
+    const createManagerRes = await fetch(`${ctx.baseUrl}/admin/users`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${establishmentAdmin.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        matricule: 'ALPHA-MANAGER',
+        firstName: 'Sam',
+        lastName: 'Manager',
+        email: 'alpha.manager@example.test',
+        role: 'manager',
+        teamId: null,
+        initialPassword: 'ManagerPassword123!',
+      }),
+    });
+    assert.equal(createManagerRes.status, 201);
+
+    const forbiddenAdminCreation = await fetch(`${ctx.baseUrl}/admin/users`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${establishmentAdmin.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        matricule: 'ALPHA-ADMIN2',
+        firstName: 'Pat',
+        lastName: 'Admin',
+        email: 'alpha.admin2@example.test',
+        role: 'admin',
+        teamId: null,
+        initialPassword: 'AnotherPassword123!',
+      }),
+    });
+    assert.equal(forbiddenAdminCreation.status, 400);
+
+    const crossTenantOrganizations = await fetch(`${ctx.baseUrl}/super-admin/organizations`, {
+      headers: { Authorization: `Bearer ${establishmentAdmin.token}` },
+    });
+    assert.equal(crossTenantOrganizations.status, 403);
 
     const agentCamille = await loginAs(ctx.baseUrl, 'MAT-0102', 'TestPassword123!');
     const managerSupport = await loginAs(ctx.baseUrl, 'MAT-0101', 'TestPassword123!');
     const managerProduct = await loginAs(ctx.baseUrl, 'MAT-0201', 'TestPassword123!');
     const hrClaire = await loginAs(ctx.baseUrl, 'MAT-0301', 'TestPassword123!');
     const adminMarc = await loginAs(ctx.baseUrl, 'MAT-0001', 'TestPassword123!');
+
+    const defaultTenantUsers = await fetch(`${ctx.baseUrl}/admin/users`, {
+      headers: { Authorization: `Bearer ${adminMarc.token}` },
+    });
+    assert.equal(defaultTenantUsers.status, 200);
+    const defaultTenantUserList = await defaultTenantUsers.json();
+    assert.equal(defaultTenantUserList.total, 7);
+    assert.equal(defaultTenantUserList.items.some((user: { matricule: string }) => user.matricule === 'ALPHA-ADMIN'), false);
+    const defaultAdminOrganizations = await fetch(`${ctx.baseUrl}/super-admin/organizations`, {
+      headers: { Authorization: `Bearer ${adminMarc.token}` },
+    });
+    assert.equal(defaultAdminOrganizations.status, 403);
 
     const adminSummaryRes = await fetch(`${ctx.baseUrl}/admin/dashboard-summary`, {
       headers: { Authorization: `Bearer ${adminMarc.token}` },

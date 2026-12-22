@@ -21,12 +21,6 @@ export function buildOpenApiSpec() {
       '/health': {
         get: { summary: 'État du service', security: [], responses: { '200': { description: 'OK' } } },
       },
-      '/auth/bootstrap-status': {
-        get: { summary: 'Vérifier l\'initialisation du premier lancement', security: [], responses: { '200': { description: 'Statut' } } },
-      },
-      '/auth/bootstrap': {
-        post: { summary: 'Créer le premier compte administrateur', security: [], responses: { '200': { description: 'Compte administrateur créé' }, '409': { description: 'Espace déjà initialisé' } } },
-      },
       '/auth/login': {
         post: { summary: 'Connexion par matricule et mot de passe', security: [], responses: { '200': { description: 'Session créée' }, '401': { description: 'Identifiants invalides ou compte verrouillé' } } },
       },
@@ -35,6 +29,10 @@ export function buildOpenApiSpec() {
       },
       '/auth/me': {
         get: { summary: 'Profil et solde de l\'utilisateur connecté', responses: { '200': { description: 'Profil' } } },
+      },
+      '/super-admin/organizations': {
+        get: { summary: 'Lister les établissements', responses: { '200': { description: 'Liste des établissements' } } },
+        post: { summary: 'Créer un établissement et son administrateur initial', responses: { '201': { description: 'Établissement créé' } } },
       },
       '/auth/change-password': {
         post: { summary: 'Changer son mot de passe (révoque les autres sessions)', responses: { '200': { description: 'Mot de passe mis à jour' } } },

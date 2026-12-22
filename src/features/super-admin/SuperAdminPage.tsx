@@ -1,293 +1,185 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
+import { useCallback, useEffect, useState } from 'react';
+import { apiRequest, ApiRequestError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { PaginatedResult, RoleCode, UserProfile } from '../../shared/types';
+import type { OrganizationItem, UserProfile } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
-import { Select } from '../../shared/ui/Select';
-import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { useAuth } from '../auth/AuthContext';
 
-interface SuperAdminPageProps {}
+interface EstablishmentForm {
+  name: string;
+  code: string;
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  initialPassword: string;
+}
 
-export function SuperAdminPage({}: SuperAdminPageProps) {
+const emptyForm: EstablishmentForm = {
+  name: '',
+  code: '',
+  matricule: '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  initialPassword: '',
+};
+
+export function SuperAdminPage() {
   const messages = getMessages('fr');
-  const { user } = useAuth();
-
-  const [page, setPage] = useState<number>(1);
-  const [pageSize] = useState<number>(10);
-  const [users, setUsers] = useState<PaginatedResult<UserProfile> | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState<EstablishmentForm>(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Create client modal
-  const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
-  const [createMatricule, setCreateMatricule] = useState<string>('');
-  const [createFirstName, setCreateFirstName] = useState<string>('');
-  const [createLastName, setCreateLastName] = useState<string>('');
-  const [createEmail, setCreateEmail] = useState<string>('');
-  const [createRole, setCreateRole] = useState<RoleCode>('agent');
-  const [createPassword, setCreatePassword] = useState<string>('');
-  const [createTeamId, setCreateTeamId] = useState<string>('');
-  const [createLoading, setCreateLoading] = useState<boolean>(false);
-
-  const abortRef = useRef<AbortController | null>(null);
-
-  const roleOptions = useMemo(
-    () => [
-      { value: 'agent', label: messages.roles.agent },
-      { value: 'manager', label: messages.roles.manager },
-      { value: 'hr', label: messages.roles.hr },
-      { value: 'admin', label: messages.roles.admin },
-    ],
-    [messages.roles],
-  );
-
-  const loadUsers = useCallback(async () => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
+  const loadOrganizations = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(pageSize),
-      });
-      const res = await apiRequest<PaginatedResult<UserProfile>>(
-        `/admin/users?${params.toString()}`,
-        { signal: controller.signal },
-      );
-      setUsers(res);
+      const response = await apiRequest<{ items: OrganizationItem[] }>('/super-admin/organizations');
+      setOrganizations(response.items);
     } catch (err) {
-      if (isAbortError(err)) {
-        return;
-      }
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
     } finally {
-      if (abortRef.current === controller) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
-  }, [page, pageSize, messages.app.unexpectedError]);
+  }, [messages.app.unexpectedError]);
 
   useEffect(() => {
-    void loadUsers();
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, [loadUsers]);
+    void loadOrganizations();
+  }, [loadOrganizations]);
 
-  const handleCreateClient = async () => {
+  const updateForm = (field: keyof EstablishmentForm, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const handleCreate = async () => {
+    setSubmitting(true);
     setError(null);
-    setCreateLoading(true);
+    setFeedback(null);
     try {
-      await apiRequest<{ id: number }>('/api/admin/users', {
-        method: 'POST',
-        body: JSON.stringify({
-          matricule: createMatricule,
-          firstName: createFirstName,
-          lastName: createLastName,
-          email: createEmail,
-          role: createRole,
-          teamId: createTeamId ? Number(createTeamId) : null,
-          initialPassword: createPassword,
-        }),
-      });
-      setFeedback('Compte client créé avec succès.');
-      setCreateModalOpen(false);
-      setCreateMatricule('');
-      setCreateFirstName('');
-      setCreateLastName('');
-      setCreateEmail('');
-      setCreateRole('agent');
-      setCreatePassword('');
-      setCreateTeamId('');
-      setPage(1);
-      void loadUsers();
+      const result = await apiRequest<{ organization: OrganizationItem; admin: UserProfile }>(
+        '/super-admin/organizations',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: form.name,
+            code: form.code,
+            admin: {
+              matricule: form.matricule,
+              firstName: form.firstName,
+              lastName: form.lastName,
+              email: form.email,
+              initialPassword: form.initialPassword,
+            },
+          }),
+        },
+      );
+      setFeedback(`Établissement créé. Compte admin : ${result.admin.matricule}.`);
+      setForm(emptyForm);
+      setModalOpen(false);
+      await loadOrganizations();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
     } finally {
-      setCreateLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const columns: TableColumn<UserProfile>[] = [
-    {
-      key: 'matricule',
-      header: 'Matricule',
-      render: (row) => <span className="font-mono-tabular font-medium">{row.matricule}</span>,
-    },
-    {
-      key: 'name',
-      header: 'Nom',
-      render: (row) => <span>{row.firstName} {row.lastName}</span>,
-    },
-    {
-      key: 'email',
-      header: 'E-mail',
-      render: (row) => <span className="text-[var(--text-secondary)]">{row.email}</span>,
-    },
-    {
-      key: 'role',
-      header: 'Rôle',
-      render: (row) => <span className="text-xs font-medium">{messages.roles[row.role]}</span>,
-    },
+  const columns: TableColumn<OrganizationItem>[] = [
+    { key: 'name', header: 'Établissement', render: (row) => <span className="font-medium">{row.name}</span> },
+    { key: 'code', header: 'Code', render: (row) => <span className="font-mono-tabular">{row.code}</span> },
     {
       key: 'status',
       header: 'Statut',
       render: (row) => (
-        <span className={`text-xs font-medium ${row.isActive ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]'}`}>
+        <span className={row.isActive ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]'}>
           {row.isActive ? 'Actif' : 'Inactif'}
         </span>
       ),
+    },
+    {
+      key: 'created',
+      header: 'Créé le',
+      render: (row) => <span>{new Date(row.createdAtUtc).toLocaleDateString('fr-FR')}</span>,
     },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[var(--text-primary)]">
-            Superadministration
-          </h1>
+          <h1 className="text-xl font-semibold text-[var(--text-primary)]">Superadministration</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Créez et gérez les comptes clients de l'application.
+            Créez les établissements et leur compte administrateur initial.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          onClick={() => setCreateModalOpen(true)}
-        >
-          + Créer un client
+        <Button type="button" size="sm" onClick={() => setModalOpen(true)}>
+          + Créer un établissement
         </Button>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
 
-      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+      <div className="overflow-hidden rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
         <DataTable
           columns={columns}
-          rows={users?.items ?? []}
+          rows={organizations}
           rowKey={(row) => row.id}
           loading={loading}
-          emptyMessage="Aucun client trouvé."
-          page={users?.page ?? 1}
-          totalPages={users?.totalPages ?? 1}
-          total={users?.total ?? 0}
-          onPageChange={setPage}
+          emptyMessage="Aucun établissement n’a encore été créé."
         />
       </div>
 
-      {/* Create Client Modal */}
       <Modal
-        open={createModalOpen}
-        title="Créer un compte client"
-        onClose={() => setCreateModalOpen(false)}
+        open={modalOpen}
+        title="Créer un établissement"
+        onClose={() => {
+          if (!submitting) setModalOpen(false);
+        }}
       >
-        <form onSubmit={(e) => { e.preventDefault(); void handleCreateClient(); }} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Matricule
-              </label>
-              <Input
-                label=" "
-                type="text"
-                value={createMatricule}
-                onChange={(e) => setCreateMatricule(e.target.value)}
-                placeholder="Ex. MAT-0100"
-                className="w-full"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Rôle
-              </label>
-              <Select
-                label=" "
-                value={createRole}
-                options={roleOptions}
-                onChange={(e) => setCreateRole(e.target.value as RoleCode)}
-                className="w-full"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Prénom
-              </label>
-              <Input
-                label=" "
-                type="text"
-                value={createFirstName}
-                onChange={(e) => setCreateFirstName(e.target.value)}
-                className="w-full"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Nom
-              </label>
-              <Input
-                label=" "
-                type="text"
-                value={createLastName}
-                onChange={(e) => setCreateLastName(e.target.value)}
-                className="w-full"
-              />
-            </div>
-            <div className="md:col-span-2 space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                E-mail
-              </label>
-              <Input
-                label=" "
-                type="email"
-                value={createEmail}
-                onChange={(e) => setCreateEmail(e.target.value)}
-                placeholder="prenom.nom@entreprise.com"
-                className="w-full"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
-                Mot de passe temporaire
-              </label>
-              <Input
-                label=" "
-                type="password"
-                value={createPassword}
-                onChange={(e) => setCreatePassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full"
-              />
-            </div>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreate();
+          }}
+          className="max-h-[75vh] space-y-4 overflow-y-auto"
+        >
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Établissement</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Nom" value={form.name} onChange={(event) => updateForm('name', event.target.value)} required />
+            <Input label="Code" value={form.code} onChange={(event) => updateForm('code', event.target.value)} required />
           </div>
-          <div className="pt-4 flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setCreateModalOpen(false)}
-              disabled={createLoading}
-            >
+
+          <h2 className="pt-2 text-sm font-semibold text-[var(--text-primary)]">Administrateur initial</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Matricule" value={form.matricule} onChange={(event) => updateForm('matricule', event.target.value)} required />
+            <Input label="E-mail" type="email" value={form.email} onChange={(event) => updateForm('email', event.target.value)} required />
+            <Input label="Prénom" value={form.firstName} onChange={(event) => updateForm('firstName', event.target.value)} required />
+            <Input label="Nom" value={form.lastName} onChange={(event) => updateForm('lastName', event.target.value)} required />
+            <Input
+              label="Mot de passe initial"
+              type="password"
+              value={form.initialPassword}
+              onChange={(event) => updateForm('initialPassword', event.target.value)}
+              minLength={8}
+              required
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setModalOpen(false)} disabled={submitting}>
               Annuler
             </Button>
-            <Button
-              type="submit"
-              variant="danger"
-              size="sm"
-              disabled={createLoading || !createMatricule || !createPassword}
-            >
-              {createLoading ? 'Création…' : 'Créer le compte'}
+            <Button type="submit" size="sm" disabled={submitting}>
+              {submitting ? 'Création…' : 'Créer l’établissement'}
             </Button>
           </div>
         </form>

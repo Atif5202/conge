@@ -221,7 +221,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
           firstName: editFirstName,
           lastName: editLastName,
           email: editEmail,
-          role: editRole,
+          role: editUser.role === 'admin' ? undefined : editRole,
           teamId: editTeamId,
           isActive: editIsActive,
         }),
@@ -438,7 +438,10 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 <Select
                   label=" "
                   value={editRole}
-                  options={roleOptions}
+                  options={editUser?.role === 'admin'
+                    ? roleOptions.filter((option) => option.value === 'admin')
+                    : roleOptions.filter((option) => option.value !== 'admin')}
+                  disabled={editUser?.role === 'admin'}
                   onChange={(e) => setEditRole(e.target.value as RoleCode)}
                   className="w-full"
                 />
@@ -584,7 +587,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 }}
                 className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
               >
-                {roleOptions.filter((r) => r.value !== 'superadmin').map((o) => (
+                {roleOptions.filter((r) => r.value !== 'superadmin' && r.value !== 'admin').map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>

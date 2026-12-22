@@ -1,13 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { getPreferredTheme, setTheme, type ThemeMode } from '../../shared/theme';
-import { apiRequest } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
-import type { BootstrapStatusResponse } from '../../shared/types';
 import { BrandMark } from '../../shared/ui/BrandMark';
 import { Alert } from '../../shared/ui/Alert';
 import { useAuth } from './AuthContext';
-import { BootstrapForm } from './components/BootstrapForm';
 import { PasswordResetForm } from './components/PasswordResetForm';
 import { SignInForm } from './components/SignInForm';
 
@@ -19,26 +16,8 @@ export function LoginPage() {
   const [theme, setThemeMode] = useState<ThemeMode>(() => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : getPreferredTheme()));
 
   const [view, setView] = useState<AuthView>('login');
-  const [bootstrap, setBootstrap] = useState<BootstrapStatusResponse | null>(null);
   const [prefillMatricule, setPrefillMatricule] = useState('');
   const [statusInfo, setStatusInfo] = useState<string | null>(null);
-
-  const loadBootstrapStatus = async () => {
-    try {
-      const status = await apiRequest<BootstrapStatusResponse>('/auth/bootstrap-status');
-      setBootstrap(status);
-    } catch {
-      setBootstrap({
-        needsBootstrap: false,
-        setupAvailable: false,
-        setupTokenRequired: false,
-      });
-    }
-  };
-
-  useEffect(() => {
-    void loadBootstrapStatus();
-  }, []);
 
   const handleThemeToggle = () => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
@@ -80,18 +59,7 @@ export function LoginPage() {
 
         <div className="p-6 sm:p-8 flex flex-col justify-center">
           {authError ? <Alert tone="error">{authError}</Alert> : null}
-          {bootstrap?.needsBootstrap && !bootstrap.setupAvailable ? (
-            <Alert tone="error">{messages.auth.bootstrapUnavailable}</Alert>
-          ) : bootstrap?.needsBootstrap ? (
-            <BootstrapForm
-              setupTokenRequired={bootstrap.setupTokenRequired}
-              onBootstrapped={async (matricule, infoMessage) => {
-                setPrefillMatricule(matricule);
-                setStatusInfo(infoMessage);
-                await loadBootstrapStatus();
-              }}
-            />
-          ) : view === 'login' ? (
+          {view === 'login' ? (
             <SignInForm
               key={prefillMatricule}
               initialMatricule={prefillMatricule}

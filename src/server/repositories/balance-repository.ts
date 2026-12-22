@@ -469,18 +469,19 @@ export class BalanceRepository {
 
   async listManualAdjustments(filter: {
     userId?: number;
+    organizationId: number;
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<ManualBalanceAdjustmentItem>> {
-    const conditions: string[] = ['1 = 1'];
-    const params: Array<string | number> = [];
+    const conditions: string[] = ['u.organization_id = ?'];
+    const params: Array<string | number> = [filter.organizationId];
     if (filter.userId !== undefined) {
       conditions.push('mba.user_id = ?');
       params.push(filter.userId);
     }
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
     const totalRow = (await this.db
-      .prepare(`SELECT COUNT(*) AS count FROM manual_balance_adjustments mba ${whereClause}`)
+      .prepare(`SELECT COUNT(*) AS count FROM manual_balance_adjustments mba INNER JOIN users u ON u.id = mba.user_id ${whereClause}`)
       .get(params)) as { count: number };
     const total = Number(totalRow.count);
     const totalPages = Math.max(1, Math.ceil(total / filter.pageSize));

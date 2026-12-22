@@ -9,7 +9,7 @@ import { BalanceRepository } from '../src/server/repositories/balance-repository
 import { AuthService } from '../src/server/services/auth-service';
 import { BalanceService } from '../src/server/services/balance-service';
 import { NotificationService } from '../src/server/services/notification-service';
-import { AuthError, ConflictError, ForbiddenError } from '../src/server/shared/errors';
+import { AuthError } from '../src/server/shared/errors';
 
 async function setupTestServices() {
   const db = await openTestDatabase();
@@ -34,54 +34,35 @@ async function setupTestServices() {
   return { db, config, authService, balanceService, getResetEmail: () => resetEmail };
 }
 
-test('first-run setup creates exactly one administrator and rejects invalid setup tokens', async () => {
+test('startup provisions the configured superadministrator exactly once', async () => {
   const db = await openTestDatabase();
   await runMigrations(db);
-  await seedDatabase(db, 2);
-
-  const config = loadEnvConfig({
-    NODE_ENV: 'production',
-    ADMIN_SETUP_TOKEN: 'a-secure-first-run-setup-token-123456',
-    SESSION_SECRET: 'test-session-secret-with-at-least-32-chars',
-  });
-  const authService = new AuthService(db, config);
-  const status = await authService.getBootstrapStatus();
-  assert.equal(status.needsBootstrap, true);
-  assert.equal(status.setupAvailable, true);
-  assert.equal(status.setupTokenRequired, true);
-
-  const adminInput = {
-    matricule: 'MAT-ADMIN',
+  const credentials = {
+    matricule: 'SUPERADMIN',
     firstName: 'Alex',
     lastName: 'Administrateur',
-    email: 'alex.admin@example.test',
+    email: 'alex.superadmin@example.test',
     password: 'StrongAdminPass123!',
-    setupToken: 'invalid-setup-token',
   };
-  await assert.rejects(() => authService.bootstrapAdministrator(adminInput), ForbiddenError);
+  await seedDatabase(db, 2, false, credentials);
+  await seedDatabase(db, 2, false, { ...credentials, password: 'AChangedPass123!' });
 
-  const validInput = { ...adminInput, setupToken: config.adminSetupToken };
-  const results = await Promise.allSettled([
-    authService.bootstrapAdministrator(validInput),
-    authService.bootstrapAdministrator(validInput),
-  ]);
-  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
-  assert.equal(
-    results.filter(
-      (result) =>
-        result.status === 'rejected' && result.reason instanceof ConflictError,
-    ).length,
-    1,
-  );
-
+  const config = loadEnvConfig({ SESSION_SECRET: 'test-session-secret' });
+  const authService = new AuthService(db, config);
   const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').get();
   assert.equal(Number(userCount?.count), 1);
-  const admin = await authService.login(adminInput.matricule, adminInput.password);
+  const admin = await authService.login(credentials.matricule, credentials.password);
   assert.equal(admin.user.role, 'superadmin');
-  assert.equal((await authService.getBootstrapStatus()).needsBootstrap, false);
+  assert.equal(admin.user.organizationId, null);
+  await assert.rejects(
+    () => authService.login(credentials.matricule, 'AChangedPass123!'),
+    AuthError,
+  );
+  const organizationCount = await db.prepare('SELECT COUNT(*) AS count FROM organizations').get();
+  assert.equal(Number(organizationCount?.count), 0);
 });
 
-test('startup replaces only the exact unclaimed legacy demo dataset with an empty setup state', async () => {
+test('startup provisions a superadministrator without deleting existing tenant data', async () => {
   const db = await openTestDatabase();
   await runMigrations(db);
   await seedDatabase(db, 2, true);
@@ -95,7 +76,13 @@ test('startup replaces only the exact unclaimed legacy demo dataset with an empt
     VALUES (?, 'MAT-0001', 'legacy_demo_audit', 'user', '1', 'Preserved audit entry', ?)
   `).run([Number(demoAdmin?.id), new Date().toISOString()]);
 
-  await seedDatabase(db, 2);
+  await seedDatabase(db, 2, false, {
+    matricule: 'SUPERADMIN',
+    firstName: 'Super',
+    lastName: 'Administrateur',
+    email: 'superadmin@example.test',
+    password: 'StrongAdminPass123!',
+  });
 
   const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').get();
   const requestCount = await db.prepare('SELECT COUNT(*) AS count FROM leave_requests').get();
@@ -110,16 +97,16 @@ test('startup replaces only the exact unclaimed legacy demo dataset with an empt
     .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
     .get();
 
-  assert.equal(Number(userCount?.count), 0);
-  assert.equal(Number(requestCount?.count), 0);
-  assert.equal(Number(transactionCount?.count), 0);
-  assert.equal(Number(auditCount?.count), 1);
+  assert.equal(Number(userCount?.count), 8);
+  assert.equal(Number(requestCount?.count), 3);
+  assert.ok(Number(transactionCount?.count) > 0);
+  assert.equal(Number(auditCount?.count), 2);
   const auditActor = await db
     .prepare("SELECT actor_user_id AS actorUserId FROM audit_logs WHERE action = 'legacy_demo_audit'")
     .get();
-  assert.equal(auditActor?.actorUserId, null);
+  assert.notEqual(auditActor?.actorUserId, null);
   assert.equal(Number(adminRoleCount?.count), 1);
-  assert.equal(bootstrapStatus?.value, 'pending');
+  assert.equal(bootstrapStatus?.value, 'complete');
 });
 
 test('monthly accrual adds configurable rate and is idempotent per period', async () => {

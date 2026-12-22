@@ -108,19 +108,6 @@ export class AuthRepository {
     return row.count;
   }
 
-  async needsBootstrap(): Promise<boolean> {
-    const row = (await this.db
-      .prepare("SELECT COUNT(*) AS count FROM users")
-      .get()) as { count: number };
-    if (Number(row.count) > 0) {
-      return false;
-    }
-    const status = await this.db
-      .prepare("SELECT value FROM app_config WHERE `key` = 'bootstrap_status'")
-      .get();
-    return status?.value === 'pending';
-  }
-
   async updateLoginFailure(userId: number, failedAttempts: number, lockedUntilUtc: string | null): Promise<void> {
     await this.db
       .prepare('UPDATE users SET failed_attempts = ?, locked_until_utc = ? WHERE id = ?')
