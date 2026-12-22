@@ -1,30 +1,100 @@
-# Security Summary
+# Parcours fonctionnel et vérifications
 
-Following a comprehensive security, scalability, and reliability audit of the Leave Management web application, the following vulnerabilities and hardening gaps were resolved directly in the codebase:
+Ce document décrit le comportement présent dans l'application, et non un audit
+de sécurité ou un rapport de tests. Pour l'installation et le déploiement,
+consulter [README.md](./README.md).
 
-- **Password Reset Token Exposure in Production**: Restricted password reset token echoing in `requestPasswordReset` strictly to non-production local environments when no SMTP host is configured. In production (`NODE_ENV=production`), reset tokens are never returned in HTTP responses.
-- **Session & Reset Token Revocation on Password Reset**: Updated `confirmPasswordReset` to execute atomically inside a SQLite transaction that revokes all active sessions for the user (`DELETE FROM sessions WHERE user_id = ?`), invalidates any other unused reset tokens for that user, clears login lockout counters, and records an audit trail entry.
-- **Restrictive CORS & API Response Hardening**: Disabled the `X-Powered-By` Express header, enforced a restrictive origin check on `/api/*` (allowing only same-origin, configured `APP_URL` / `CORS_ORIGINS`, and `localhost` outside production), added `Vary: Origin`, `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and strict API `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` while keeping UI iframe compatibility intact.
-- **Input Validation, LIKE Wildcard Escaping & SMTP Header Sanitization**:
-  - Added schema validation (`runAccrualSchema`) for `POST /api/admin/accrual/run`.
-  - Added explicit foreign-key existence checks in `createTeam` (`managerUserId`) and `createUser` (`teamId`) to surface clean `400` validation responses instead of generic `409` conflicts.
-  - Escaped `%`, `_`, and `\` wildcards with `ESCAPE '\'` in all matricule `LIKE` queries across balance, leave request, and admin user repositories.
-  - Sanitized `\r`, `\n`, and null bytes from SMTP envelope/header fields and validated recipient addresses in `NotificationService`.
-- **Bounded Rate Limiting & Per-Account Protection**: Bounded rate-limiter memory with periodic expired-bucket sweeps and a maximum bucket cap, added `X-RateLimit-*` and `Retry-After` headers, and added per-IP+matricule rate limiting on `/api/auth/login` and `/api/auth/password-reset/*`.
-- **Dependency Vulnerability Verification**: Ran `bun audit` against `bun.lock` (`268 packages checked`, `0 vulnerabilities found` including `nodemailer` and `@types/nodemailer`).
-- **Complete SMTP Delivery, Account Management & CSV Export Hardening**:
-  - Replaced the basic SMTP probe with a full `nodemailer` SMTP transport supporting TLS (`SMTP_SECURE`), STARTTLS, authenticated SMTP credentials, envelope/header sanitization, and direct password-reset email delivery (`AuthService.requestPasswordReset`) without ever leaking reset tokens in production HTTP responses.
-  - Added `POST /api/auth/change-password` verifying the current password via `scrypt`, updating the hash, revoking all other active sessions for that user, and recording an audit trail entry.
-  - Added `PATCH /api/admin/users/:id` and `PATCH /api/admin/teams/:id` with strict role/team validation, self-deactivation/self-demotion guards, automatic session revocation upon user deactivation, and explicit account unlock (`unlockAccount`)—without ever permitting manual balance edits.
-  - Added `GET /api/hr/history`, `GET /api/hr/requests/export`, `GET /api/admin/requests/export`, and `POST /api/admin/notifications/retry`, including UTF-8 BOM CSV export with formula-injection neutralization (prefixing values starting with `=`, `+`, `-`, `@`, tab, or carriage return with `'`).
+## Démarrage et première connexion
 
-## PoC Verification
+1. Configurer MySQL dans `.env`, puis exécuter `npm run dev:full` (voir le
+   README pour les prérequis Docker Compose).
+2. Le serveur applique les migrations, ajoute les données de référence
+   manquantes et démarre sur `http://localhost:3000`.
+3. La base neuve ne contient pas de comptes d'employés de démonstration.
+   Ouvrir `/connexion` et utiliser l'initialisation pour créer le premier
+   super administrateur. En production, renseigner `ADMIN_SETUP_TOKEN`.
+4. Depuis l'administration, créer les comptes et équipes nécessaires.
 
-All security and reliability controls were verified through automated integration tests (`npm test`, 19/19 passing) and live local server checks (`curl` and headless Chromium):
+Les routes de l'application sont protégées selon le rôle et, pour les
+managers, selon les équipes qui leur sont rattachées. L'API est également
+accessible à `/api/openapi.json`; le contrôle de santé MySQL répond sur
+`/api/health`.
 
-1. **Production Password Reset Token Suppression & SMTP Dispatch**: Sending `POST /api/auth/password-reset/request` under `NODE_ENV=production` dispatches the reset email via `nodemailer` when SMTP is configured and returns `200 { "accepted": true }` without a `resetToken` property, preventing unauthenticated account takeover.
-2. **Active Session Invalidation on Password Reset, Change & Deactivation**: Confirming a password reset invalidates all existing sessions, `POST /api/auth/change-password` invalidates all other sessions, and deactivating a user via `PATCH /api/admin/users/:id` immediately revokes all active sessions for that account.
-3. **Restrictive Cross-Origin Enforcement & Security Headers**: Sending `GET /api/health` with `Origin: https://evil.example` against both test and running local servers is rejected with `403 Forbidden` (`CORS_FORBIDDEN`), while allowed origins and direct requests return `200 OK` with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Request-Id`, and no `X-Powered-By` header.
-4. **Input Validation, Wildcard Escaping & CSV Formula Neutralization**: Sending an invalid `periodKey` (`2027-999`) to `POST /api/admin/accrual/run` or a nonexistent `teamId` (`99999`) to `POST /api/admin/users` returns `400 Bad Request`; searching `matricule=%` returns `0` matches; exporting CSV neutralizes leading `=`, `+`, `-`, `@` payloads with a leading `'`.
-5. **Rate Limit Headers & Enforcement**: Exceeding the configured rate-limit threshold returns `429 Too Many Requests` with `Retry-After` and `X-RateLimit-Remaining: 0`.
-6. **Health Probe & Atomic Backup Verification**: `/api/health` executes `SELECT 1` against SQLite (returning `200` when healthy and `503` when unreachable), and `npm run backup` generates and verifies an atomic SQLite snapshot via `VACUUM INTO` and `PRAGMA quick_check`.
+## Parcours Agent
+
+1. Consulter le solde courant, les soldes par type et l'historique des
+   mouvements.
+2. Créer une demande en sélectionnant un type, des dates, une option de
+   demi-journée et un motif. Des PDF justificatifs peuvent être ajoutés
+   (maximum 10 fichiers, 10 Mo chacun).
+3. Vérifier les demandes, leur statut et les filtres dans « Mes demandes »;
+   modifier ou annuler une demande admissible, ou exporter les demandes.
+4. Consulter le calendrier et la page Notifications. La cloche du bandeau
+   ouvre un aperçu flottant des cinq notifications récentes; le bouton
+   « Voir toutes les notifications » mène à la page complète.
+5. Dans le menu du compte, changer le mot de passe ou se déconnecter. Le
+   bouton de thème permet de passer du mode clair par défaut au mode sombre;
+   le choix est conservé dans le navigateur.
+
+Les jours ouvrés excluent les week-ends et les jours fériés configurés. Le
+serveur vérifie le chevauchement et le solde avant d'enregistrer une demande.
+Une demande approuvée consomme le solde; l'annulation d'une demande approuvée
+recrédite le solde.
+
+## Parcours Manager
+
+- Le tableau de bord résume les équipes gérées, leurs agents, soldes et
+  demandes.
+- La page d'approbation liste uniquement les demandes d'agents des équipes
+  rattachées. Le manager ne peut pas traiter sa propre demande.
+- Un refus exige un commentaire. Une approbation déduit les jours du solde.
+- Après chaque décision, l'application crée une notification et tente l'envoi
+  de l'e-mail via SMTP. Les échecs restent consultables et peuvent être
+  relancés par un administrateur.
+
+## Parcours RH et Administration
+
+- **RH** : consulter les soldes, demandes et historiques; exporter les demandes
+  au format CSV. Les routes RH sont en lecture seule.
+- **Admin** : gérer les utilisateurs, équipes, types de congé, jours fériés,
+  configuration du workflow et acquisition mensuelle; consulter les exports,
+  les journaux d'audit et les notifications e-mail. Les ajustements manuels de
+  solde sont possibles avec un motif et sont historisés.
+- **Super administrateur** : accéder à son espace dédié et aux opérations de
+  plateforme.
+
+Le taux de crédit mensuel est configurable. Le serveur exécute le crédit et
+rattrape au démarrage les périodes manquées. Les crédits sont idempotents par
+utilisateur et par période; les soldes ne sont ni remis à zéro chaque année ni
+plafonnés.
+
+## Contrôles fonctionnels suggérés
+
+Sur une base de test et avec des comptes créés pour chaque rôle :
+
+1. Créer une demande qui inclut un week-end ou un jour férié et vérifier le
+   calcul des jours ouvrés.
+2. Vérifier qu'un chevauchement ou une demande dépassant le solde est refusé.
+3. Valider une demande comme manager et vérifier le statut, le solde et
+   l'historique; refaire le parcours avec un refus et son commentaire.
+4. Vérifier les limites d'accès entre équipes, rôles RH et administration.
+5. Ouvrir la cloche, consulter l'aperçu, puis ouvrir la page complète et
+   marquer une notification comme lue.
+6. Vérifier `/api/health` avec une base disponible et lancer les commandes de
+   contrôle du projet :
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+## Limites d'hébergement à connaître
+
+- SMTP est facultatif pour démarrer, mais nécessaire à la livraison réelle des
+  e-mails de notification et de réinitialisation de mot de passe.
+- Les pièces jointes sont stockées localement dans `uploads/leave-attachments`.
+  Un disque éphémère d'hébergeur peut les perdre lors d'un redéploiement.
+- Les sauvegardes SQL MySQL sont créées avec `npm run backup` dans
+  `DB_BACKUP_DIR`; conservez ou exportez ces fichiers hors d'un disque
+  éphémère.
