@@ -124,7 +124,7 @@ export function TopHeader({
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <NotificationBell onOpenNotifications={() => navigate('/notifications')} />
+            <NotificationBell onViewAllNotifications={() => navigate('/notifications')} />
             <div className="flex items-center gap-3">
               <button
                 ref={buttonRef}

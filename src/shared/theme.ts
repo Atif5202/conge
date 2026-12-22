@@ -9,12 +9,7 @@ export function getStoredTheme(): ThemeMode | null {
 }
 
 export function getPreferredTheme(): ThemeMode {
-  const stored = getStoredTheme();
-  if (stored) return stored;
-  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-  return 'light';
+  return getStoredTheme() ?? 'light';
 }
 
 export function applyTheme(theme: ThemeMode): void {
