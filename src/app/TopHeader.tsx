@@ -104,12 +104,7 @@ export function TopHeader({
             </button>
             <div className="min-w-0">
               <h1 className="text-xl sm:text-[26px] leading-tight tracking-tight text-[var(--text-primary)] truncate">
-                <span className="font-normal">Gestion </span>
-                <span className="font-bold">
-                  {activeItem && activeItem.id !== 'my-space'
-                    ? `· ${activeItem.label}`
-                    : 'des Congés'}
-                </span>
+                <span className="font-bold">{activeItem?.label ?? messages.app.name}</span>
               </h1>
             </div>
           </div>

@@ -37,7 +37,7 @@ export function LoginPage() {
         {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </button>
       <div className="w-full max-w-4xl rounded-[28px] bg-dot-grid shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] border border-[var(--border-hairline)] overflow-hidden grid grid-cols-1 md:grid-cols-[0.88fr_1.12fr]">
-        <div className="bg-[#141517] text-white p-8 flex flex-col justify-between gap-8">
+        <div className="bg-[#141517] text-white p-8 flex flex-col justify-center gap-8">
           <div className="space-y-6">
             <BrandMark width={28} height={24} />
             <div className="space-y-2">
@@ -49,12 +49,12 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl bg-[#1e2024] border border-white/10 p-4 text-xs text-[#d1d5db]">
+          {/* <div className="space-y-3 rounded-2xl bg-[#1e2024] border border-white/10 p-4 text-xs text-[#d1d5db]">
             <p className="font-semibold text-white">Règles d&apos;acquisition</p>
             <p className="leading-relaxed">
               2 jours acquis par mois, cumulés sans plafond ni remise à zéro en fin d&apos;année.
             </p>
-          </div>
+          </div> */}
         </div>
 
         <div className="p-6 sm:p-8 flex flex-col justify-center">
