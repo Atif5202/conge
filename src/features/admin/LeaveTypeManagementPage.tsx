@@ -166,7 +166,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setViewType(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
           <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
-          {!row.isSystem && row.isActive && (
+          {!row.isSystem && (
             <button
               type="button"
               onClick={() => handleDelete(row)}
