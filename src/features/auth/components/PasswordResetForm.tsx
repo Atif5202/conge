@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError } from '../../../shared/api/http-client';
 import { getMessages } from '../../../shared/i18n';
 import { Alert } from '../../../shared/ui/Alert';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 
 interface PasswordResetFormProps {
@@ -93,11 +94,12 @@ export function PasswordResetForm({ onBackToLogin, onResetComplete }: PasswordRe
             <button
               type="button"
               onClick={onBackToLogin}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:underline cursor-pointer"
             >
+              <ActionIcon name="back" className="h-3.5 w-3.5" />
               {messages.auth.backToLogin}
             </button>
-            <Button type="submit" disabled={submitting}>
+            <Button icon={<ActionIcon name="send" />} type="submit" disabled={submitting}>
               {messages.auth.resetRequestButton}
             </Button>
           </div>
@@ -129,11 +131,12 @@ export function PasswordResetForm({ onBackToLogin, onResetComplete }: PasswordRe
             <button
               type="button"
               onClick={onBackToLogin}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:underline cursor-pointer"
             >
+              <ActionIcon name="back" className="h-3.5 w-3.5" />
               {messages.auth.backToLogin}
             </button>
-            <Button type="submit" disabled={submitting}>
+            <Button icon={<ActionIcon name="save" />} type="submit" disabled={submitting}>
               {messages.auth.resetConfirmButton}
             </Button>
           </div>

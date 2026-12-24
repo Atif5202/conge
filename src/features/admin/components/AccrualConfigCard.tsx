@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError } from '../../../shared/api/http-client';
 import { formatMessage, getMessages } from '../../../shared/i18n';
 import type { AppConfigItem } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 import { getCurrentYearMonthUtc } from '../../../shared/working-days';
 
@@ -73,7 +74,7 @@ export function AccrualConfigCard({ config, onSuccess, onError }: AccrualConfigC
             onChange={(e) => setMonthlyRateInput(e.target.value)}
           />
         </div>
-        <Button type="submit">{messages.app.save}</Button>
+        <Button icon={<ActionIcon name="save" />} type="submit">{messages.app.save}</Button>
       </form>
 
       <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-end gap-3">
@@ -84,7 +85,7 @@ export function AccrualConfigCard({ config, onSuccess, onError }: AccrualConfigC
             onChange={(e) => setAccrualPeriod(e.target.value)}
           />
         </div>
-        <Button variant="secondary" onClick={() => void handleRunAccrual()}>
+        <Button icon={<ActionIcon name="execute" />} variant="secondary" onClick={() => void handleRunAccrual()}>
           {messages.admin.runAccrualButton}
         </Button>
       </div>

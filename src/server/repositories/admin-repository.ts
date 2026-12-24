@@ -337,7 +337,7 @@ export class AdminRepository {
         SELECT t.id
         FROM teams t
         INNER JOIN users m ON m.id = t.manager_user_id AND m.organization_id <=> t.organization_id
-        INNER JOIN roles r ON r.id = m.role_id AND r.code = 'manager'
+        INNER JOIN roles r ON r.id = m.role_id AND r.code IN ('manager', 'admin')
         WHERE t.id = ?
           AND t.organization_id <=> ?
           AND m.is_active = 1

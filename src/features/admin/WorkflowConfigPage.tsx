@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { ApprovalWorkflowConfigItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
@@ -114,8 +115,9 @@ export function WorkflowConfigPage({}: WorkflowConfigPageProps) {
         <button
           type="button"
           onClick={() => openEdit(row)}
-          className="text-xs text-[var(--text-primary)] hover:text-[#374151] underline underline-offset-2"
+          className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] hover:text-[#374151] underline underline-offset-2"
         >
+          <ActionIcon name="edit" className="h-3.5 w-3.5" />
           {messages.admin.editUserButton}
         </button>
       ),
@@ -181,6 +183,7 @@ export function WorkflowConfigPage({}: WorkflowConfigPageProps) {
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -190,6 +193,7 @@ export function WorkflowConfigPage({}: WorkflowConfigPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="save" />}
               type="button"
               variant="danger"
               size="sm"

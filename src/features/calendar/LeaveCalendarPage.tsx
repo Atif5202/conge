@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { CalendarAbsenceItem, CalendarMonthData } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Select } from '../../shared/ui/Select';
 import {
   buildMonthFilterOptions,
@@ -94,6 +95,7 @@ export function LeaveCalendarPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button
+            icon={<ActionIcon name="previous" />}
             type="button"
             variant="secondary"
             size="sm"
@@ -103,7 +105,7 @@ export function LeaveCalendarPage() {
               setMonth(prev);
             }}
           >
-            ‹ Mois précédent
+            Mois précédent
           </Button>
           <Select
             label={messages.app.monthFilterLabel}
@@ -113,6 +115,7 @@ export function LeaveCalendarPage() {
             className="w-48"
           />
           <Button
+            icon={<ActionIcon name="next" />}
             type="button"
             variant="secondary"
             size="sm"
@@ -122,7 +125,7 @@ export function LeaveCalendarPage() {
               setMonth(next);
             }}
           >
-            Mois suivant ›
+            Mois suivant
           </Button>
         </div>
       </div>

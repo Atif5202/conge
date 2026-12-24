@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { LogOut, Menu, Moon, Plus, Sun, User, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { NotificationBell } from '../features/leave-requests/components/NotificationBell';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { getMessages } from '../shared/i18n';
 import { applyTheme, getPreferredTheme, setTheme, type ThemeMode } from '../shared/theme';
 import type { UserProfile } from '../shared/types';
 import { Button } from '../shared/ui/Button';
+import { ActionIcon } from '../shared/ui/ActionIcon';
 import { getPathForNavTab, type NavItemConfig, type NavTab } from './navigation';
 
 interface TopHeaderProps {
@@ -151,8 +152,9 @@ export function TopHeader({
                     <button
                       type="button"
                       onClick={handleProfileLink}
-                      className="w-full text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
+                      className="inline-flex w-full items-center gap-2 text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                     >
+                      <User className="h-4 w-4" />
                       Mon profil
                     </button>
                     <div className="h-px bg-[var(--border-hairline)] my-1" />
@@ -171,8 +173,7 @@ export function TopHeader({
             </div>
 
             {user.role !== 'admin' && user.role !== 'superadmin' && (
-              <Button variant="danger" size="sm" onClick={onJumpToNewRequest}>
-                <Plus className="h-3.5 w-3.5" />
+              <Button icon={<ActionIcon name="add" />} variant="danger" size="sm" onClick={onJumpToNewRequest}>
                 <span>Créer une demande</span>
               </Button>
             )}

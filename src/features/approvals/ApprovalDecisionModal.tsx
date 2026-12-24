@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { formatIsoDateLabel } from '../../shared/working-days';
@@ -86,10 +87,11 @@ export function ApprovalDecisionModal({
           />
 
           <div className="flex items-center justify-end gap-3 pt-2">
-            <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            <Button icon={<ActionIcon name="cancel" />} variant="secondary" onClick={onClose} disabled={submitting}>
               {messages.app.cancel}
             </Button>
             <Button
+              icon={<ActionIcon name={decision === 'reject' ? 'reject' : 'approve'} />}
               type="submit"
               variant={decision === 'reject' ? 'danger' : 'primary'}
               disabled={submitting}

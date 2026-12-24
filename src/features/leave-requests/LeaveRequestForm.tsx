@@ -5,6 +5,7 @@ import { REQUESTABLE_LEAVE_TYPE_CODES } from '../../shared/leave-types';
 import type { HalfDayOption, LeaveTypeItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
 import { Textarea } from '../../shared/ui/Textarea';
@@ -370,8 +371,9 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
                   <button
                     type="button"
                     onClick={() => removeFile(idx)}
-                    className="text-[var(--status-error)] hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--status-error)] hover:underline"
                   >
+                    <ActionIcon name="delete" className="h-3.5 w-3.5" />
                     Retirer
                   </button>
                 </div>
@@ -422,10 +424,11 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Button type="button" variant="secondary" size="sm" onClick={handleCancel}>
+            <Button icon={<ActionIcon name="cancel" />} type="button" variant="secondary" size="sm" onClick={handleCancel}>
               {messages.leaveRequests.cancelButton}
             </Button>
             <Button
+              icon={<ActionIcon name="send" />}
               type="submit"
               variant="danger"
               size="sm"

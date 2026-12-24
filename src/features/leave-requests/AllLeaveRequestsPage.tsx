@@ -3,13 +3,14 @@ import { apiRequest, ApiRequestError, isAbortError, getAuthToken } from '../../s
 import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem, PaginatedResult } from '../../shared/types';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { Textarea } from '../../shared/ui/Textarea';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../../shared/ui/Toast';
-import { ConfirmActionModal } from './components/ConfirmActionModal';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 import { LeaveRequestFilters } from './components/LeaveRequestFilters';
 import { LeaveRequestTable } from './components/LeaveRequestTable';
 import { LeaveRequestDetail } from './components/LeaveRequestDetail';
@@ -251,6 +252,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
           </p>
         </div>
         <Button
+          icon={<ActionIcon name="export" />}
           type="button"
           variant="secondary"
           size="sm"
@@ -332,6 +334,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
         {selectedRequest?.status === 'pending' && (
           <div className="pt-4 flex items-center gap-2">
             <Button
+              icon={<ActionIcon name="edit" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -343,6 +346,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
               {messages.leaveRequests.editAction}
             </Button>
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="danger"
               size="sm"
@@ -447,6 +451,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
         )}
         <div className="pt-4 flex items-center justify-end gap-2">
           <Button
+            icon={<ActionIcon name="cancel" />}
             type="button"
             variant="secondary"
             size="sm"
@@ -459,6 +464,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
             Annuler
           </Button>
           <Button
+            icon={<ActionIcon name="save" />}
             type="button"
             variant="danger"
             size="sm"

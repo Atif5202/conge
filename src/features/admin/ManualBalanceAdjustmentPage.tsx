@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
@@ -222,6 +223,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
           </p>
         </div>
         <Button
+          icon={<ActionIcon name="edit" />}
           type="button"
           variant="danger"
           size="sm"
@@ -314,6 +316,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -323,6 +326,7 @@ export function ManualBalanceAdjustmentPage({}: ManualBalanceAdjustmentPageProps
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="save" />}
               type="button"
               variant="danger"
               size="sm"

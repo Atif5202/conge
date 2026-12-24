@@ -4,9 +4,11 @@ import { getMessages } from '../../shared/i18n';
 import type { HolidayItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 import { useAuth } from '../auth/AuthContext';
 
 interface HolidayManagementPageProps {}
@@ -26,6 +28,8 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
   const [holidayDate, setHolidayDate] = useState<string>('');
   const [label, setLabel] = useState<string>('');
   const [modalLoading, setModalLoading] = useState<boolean>(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -104,17 +108,20 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(messages.common.confirmDelete)) {
-      return;
-    }
+  const handleDelete = async () => {
+    if (pendingDeleteId === null) return;
     setError(null);
+    setDeleteLoading(true);
     try {
-      await apiRequest(`/admin/holidays/${id}`, { method: 'DELETE' });
+      await apiRequest(`/admin/holidays/${pendingDeleteId}`, { method: 'DELETE' });
       setFeedback(messages.admin.holidayDeleted);
+      setPendingDeleteId(null);
       void loadHolidays();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      setPendingDeleteId(null);
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -142,13 +149,15 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
             onClick={() => openEdit(row)}
             className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
+            <ActionIcon name="edit" className="mr-1 inline h-3.5 w-3.5" />
             {messages.admin.editHolidayButton}
           </button>
           <button
             type="button"
-            onClick={() => handleDelete(row.id)}
+            onClick={() => setPendingDeleteId(row.id)}
             className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
           >
+            <ActionIcon name="delete" className="mr-1 inline h-3.5 w-3.5" />
             {messages.admin.deleteHolidayButton}
           </button>
         </div>
@@ -168,6 +177,7 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
           </p>
         </div>
         <Button
+          icon={<ActionIcon name="add-calendar" />}
           type="button"
           variant="danger"
           size="sm"
@@ -229,6 +239,7 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -238,6 +249,7 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="save" />}
               type="button"
               variant="danger"
               size="sm"
@@ -249,6 +261,16 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
           </div>
         </form>
       </Modal>
+      <ConfirmActionModal
+        open={pendingDeleteId !== null}
+        title={messages.admin.deleteHolidayButton}
+        message={messages.common.confirmDelete}
+        confirmLabel={messages.common.delete}
+        cancelLabel={messages.app.cancel}
+        loading={deleteLoading}
+        onClose={() => setPendingDeleteId(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </div>
   );
 }

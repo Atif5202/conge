@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { PaginatedResult } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { formatIsoDateLabel } from '../../shared/working-days';
 import { useAuth } from './AuthContext';
@@ -128,6 +129,7 @@ export function NotificationsPage({}: NotificationsPageProps) {
             onClick={() => markAsRead(row.id)}
             className="text-xs text-[var(--text-primary)] hover:text-[#374151] underline underline-offset-2"
           >
+            <ActionIcon name="mark-read" className="mr-1 inline h-3.5 w-3.5" />
             Marquer comme lu
           </button>
         );
@@ -150,6 +152,7 @@ export function NotificationsPage({}: NotificationsPageProps) {
         </div>
         {hasUnread && (
           <Button
+            icon={<ActionIcon name="mark-read" />}
             type="button"
             variant="secondary"
             size="sm"

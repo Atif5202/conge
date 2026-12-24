@@ -189,8 +189,9 @@ export function NotificationBell({ onViewAllNotifications }: NotificationBellPro
             <button
               type="button"
               onClick={handleViewAll}
-              className="w-full rounded-xl px-3 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
+              <Bell className="h-4 w-4" />
               Voir toutes les notifications
             </button>
           </div>

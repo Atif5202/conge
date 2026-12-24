@@ -7,6 +7,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   children: ReactNode;
+  icon: ReactNode;
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -33,6 +34,7 @@ export function Button({
   className = '',
   disabled,
   type = 'button',
+  icon,
   children,
   ...rest
 }: ButtonProps) {
@@ -43,6 +45,7 @@ export function Button({
       className={`inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap shrink-0 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...rest}
     >
+      {icon}
       {children}
     </button>
   );

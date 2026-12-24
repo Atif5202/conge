@@ -5,7 +5,6 @@ import {
   CalendarClock,
   CalendarX2,
   CircleX,
-  ChevronRight,
   Users,
   WalletCards,
 } from 'lucide-react';
@@ -14,6 +13,7 @@ import { getMessages } from '../../shared/i18n';
 import type { ManagerDashboardSummary } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 
 export function ManagerDashboardPage() {
   const messages = getMessages('fr');
@@ -99,7 +99,7 @@ export function ManagerDashboardPage() {
       {error ? (
         <div className="space-y-3">
           <Alert tone="error">{error}</Alert>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadSummary()}>
+          <Button icon={<ActionIcon name="retry" />} type="button" variant="secondary" size="sm" onClick={() => void loadSummary()}>
             {messages.managerDashboard.retry}
           </Button>
         </div>
@@ -150,13 +150,13 @@ export function ManagerDashboardPage() {
                 </p>
               </div>
               <Button
+                icon={<ActionIcon name="users" />}
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => navigate('/approbations')}
               >
                 {messages.managerDashboard.manageTeam}
-                <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
             {summary.teams.length > 0 ? (
@@ -194,9 +194,8 @@ export function ManagerDashboardPage() {
                   : messages.managerDashboard.noPending}
               </p>
             </div>
-            <Button type="button" onClick={() => navigate('/approbations')}>
+            <Button icon={<ActionIcon name="view" />} type="button" onClick={() => navigate('/approbations')}>
               {messages.managerDashboard.openRequests}
-              <ChevronRight className="h-4 w-4" />
             </Button>
           </section>
         </>

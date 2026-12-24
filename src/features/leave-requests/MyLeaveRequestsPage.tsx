@@ -8,11 +8,12 @@ import type {
 } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { buildMonthFilterOptions, formatIsoDateLabel } from '../../shared/working-days';
 import { useAuth } from '../auth/AuthContext';
-import { ConfirmActionModal } from './components/ConfirmActionModal';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 import { BalanceOverview } from '../balances/BalanceOverview';
 import { DashboardBentoCards } from './components/DashboardBentoCards';
 import { LeaveRequestForm } from './LeaveRequestForm';
@@ -201,13 +202,22 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
   const scrollToId = (elementId: string, focusInputId?: string) => {
     const el = document.getElementById(elementId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const main = el.closest('main');
+      if (main && main.scrollHeight > main.clientHeight) {
+        const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+        main.scrollTo({
+          top: main.scrollTop + top - 16,
+          behavior: 'smooth',
+        });
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
     if (focusInputId) {
       window.setTimeout(() => {
         const input = document.getElementById(focusInputId);
         if (input instanceof HTMLInputElement) {
-          input.focus();
+          input.focus({ preventScroll: true });
         }
       }, 200);
     }
@@ -256,6 +266,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
       render: (row) =>
         row.status === 'pending' || row.status === 'approved' ? (
           <Button
+            icon={<ActionIcon name="cancel" />}
             variant="secondary"
             size="sm"
             onClick={() => handleConfirmCancel(row.id)}
@@ -294,7 +305,7 @@ export function MyLeaveRequestsPage({ onNavigate }: MyLeaveRequestsPageProps) {
           <Alert tone="error">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>{balanceByTypeError}</span>
-              <Button variant="secondary" size="sm" onClick={() => void loadBalanceByType()}>
+              <Button icon={<ActionIcon name="retry" />} variant="secondary" size="sm" onClick={() => void loadBalanceByType()}>
                 Réessayer
               </Button>
             </div>

@@ -8,7 +8,7 @@ export function getAgentTeamOptions(
     .filter((team) =>
       team.organizationId === organizationId &&
       team.managerUserId !== null &&
-      team.managerRole === 'manager' &&
+      (team.managerRole === 'manager' || team.managerRole === 'admin') &&
       team.managerIsActive &&
       team.managerName !== null)
     .map((team) => ({

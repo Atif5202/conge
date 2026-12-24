@@ -4,6 +4,7 @@ import { getMessages } from '../../../shared/i18n';
 import type { AuthSessionResponse } from '../../../shared/types';
 import { Alert } from '../../../shared/ui/Alert';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 
 interface SignInFormProps {
@@ -73,11 +74,12 @@ export function SignInForm({
           <button
             type="button"
             onClick={onForgotPassword}
-            className="text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
           >
+            <ActionIcon name="reset-password" className="h-3.5 w-3.5" />
             {messages.auth.forgotPasswordLink}
           </button>
-          <Button type="submit" disabled={submitting}>
+          <Button icon={<ActionIcon name="login" />} type="submit" disabled={submitting}>
             {messages.auth.signInButton}
           </Button>
         </div>

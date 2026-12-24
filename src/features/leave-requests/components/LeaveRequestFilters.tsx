@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { getMessages } from '../../../shared/i18n';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 import { Select } from '../../../shared/ui/Select';
 import type { LeaveStatus } from '../../../shared/types';
@@ -93,6 +94,7 @@ export function LeaveRequestFilters({
         <div className="flex items-end">
           {hasFilters ? (
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"

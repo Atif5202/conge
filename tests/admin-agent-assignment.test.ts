@@ -36,7 +36,7 @@ const administrator: UserProfile = {
   createdAtUtc: '2026-01-01T00:00:00.000Z',
 };
 
-test('server rejects an agent assignment without an active manager in the administrator establishment', async () => {
+test('server rejects an agent assignment without an active manager or administrator in the establishment', async () => {
   const service = new AdminService(emptyDatabase, loadEnvConfig());
 
   await assert.rejects(
@@ -52,6 +52,6 @@ test('server rejects an agent assignment without an active manager in the admini
     }),
     (error: unknown) =>
       error instanceof ValidationError &&
-      error.message.includes('manager actif de votre établissement'),
+      error.message.includes('manager ou un administrateur actif de votre établissement'),
   );
 });

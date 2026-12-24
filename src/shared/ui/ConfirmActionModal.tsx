@@ -1,6 +1,7 @@
-import { getMessages } from '../../../shared/i18n';
-import { Button } from '../../../shared/ui/Button';
-import { Modal } from '../../../shared/ui/Modal';
+import { getMessages } from '../i18n';
+import { ActionIcon, type ActionIconName } from './ActionIcon';
+import { Button } from './Button';
+import { Modal } from './Modal';
 
 interface ConfirmActionModalProps {
   open: boolean;
@@ -11,6 +12,7 @@ interface ConfirmActionModalProps {
   onConfirm: () => void;
   onClose: () => void;
   loading?: boolean;
+  confirmIcon?: ActionIconName;
 }
 
 export function ConfirmActionModal({
@@ -22,6 +24,7 @@ export function ConfirmActionModal({
   onConfirm,
   onClose,
   loading = false,
+  confirmIcon = 'delete',
 }: ConfirmActionModalProps) {
   const messages = getMessages('fr');
 
@@ -37,6 +40,7 @@ export function ConfirmActionModal({
         </p>
         <div className="flex items-center justify-end gap-2 pt-2">
           <Button
+            icon={<ActionIcon name="cancel" />}
             type="button"
             variant="secondary"
             size="sm"
@@ -46,6 +50,7 @@ export function ConfirmActionModal({
             {cancelLabel}
           </Button>
           <Button
+            icon={<ActionIcon name={confirmIcon} />}
             type="button"
             variant="danger"
             size="sm"

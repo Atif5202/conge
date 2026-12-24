@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError } from '../../../shared/api/http-client';
 import { getMessages } from '../../../shared/i18n';
 import type { HolidayItem } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 
 interface HolidayConfigCardProps {
@@ -50,7 +51,7 @@ export function HolidayConfigCard({ holidays, onSuccess, onError }: HolidayConfi
           value={holidayLabel}
           onChange={(e) => setHolidayLabel(e.target.value)}
         />
-        <Button type="submit">{messages.admin.addHolidayButton}</Button>
+        <Button icon={<ActionIcon name="add-calendar" />} type="submit">{messages.admin.addHolidayButton}</Button>
       </form>
       <p className="text-xs text-[var(--text-secondary)]">
         {holidays.length} jour(s) férié(s) configuré(s).

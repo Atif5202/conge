@@ -54,8 +54,9 @@ const teams: TeamItem[] = [
   },
 ];
 
-test('agent team choices include only active managers in the administrator establishment', () => {
+test('agent team choices include active managers and administrators in the administrator establishment', () => {
   assert.deepEqual(getAgentTeamOptions(teams, 1), [
     { value: '1', label: 'Marie Manager — Support' },
+    { value: '4', label: 'Sam Administrateur — Direction' },
   ]);
 });

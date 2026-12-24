@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck2, Clock3 } from 'lucide-react';
+import { CalendarCheck2, Clock3, Plus } from 'lucide-react';
 import { getMessages } from '../../../shared/i18n';
 
 interface DashboardBentoCardsProps {
@@ -135,8 +135,8 @@ export function DashboardBentoCards({
           onClick={onStartNewRequest}
           className="w-full rounded-full bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:opacity-90 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
         >
+          <Plus className="h-4 w-4" />
           <span>Poser un congé</span>
-          <ArrowRight className="h-4 w-4" />
         </button>
       </div>
     </section>

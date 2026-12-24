@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { Button } from './Button';
+import { ActionIcon } from './ActionIcon';
 
 export class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -22,7 +23,7 @@ export class AppErrorBoundary extends Component<
             <h1 className="text-base font-semibold text-[var(--text-primary)]">
               Une erreur d&apos;affichage est survenue
             </h1>
-            <Button onClick={() => this.setState({ hasError: false })}>Recharger la vue</Button>
+            <Button icon={<ActionIcon name="retry" />} onClick={() => this.setState({ hasError: false })}>Recharger la vue</Button>
           </div>
         </div>
       );

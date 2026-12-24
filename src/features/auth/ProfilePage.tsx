@@ -5,7 +5,9 @@ import { getMessages } from '../../shared/i18n';
 import type { UserProfile } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Input } from '../../shared/ui/Input';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 import { useAuth } from './AuthContext';
 
 interface ProfilePageProps {}
@@ -21,6 +23,7 @@ export function ProfilePage({}: ProfilePageProps) {
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const handleChangePassword = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -57,12 +60,7 @@ export function ProfilePage({}: ProfilePageProps) {
     }
   };
 
-  const handleLogout = async () => {
-    if (!window.confirm(messages.auth.confirmLogout)) {
-      return;
-    }
-    await logout();
-  };
+  const handleLogout = () => setLogoutConfirmOpen(true);
 
   if (!user) {
     return null;
@@ -166,6 +164,7 @@ export function ProfilePage({}: ProfilePageProps) {
             />
           </div>
           <Button
+            icon={<ActionIcon name="save" />}
             type="submit"
             variant="danger"
             size="md"
@@ -178,6 +177,7 @@ export function ProfilePage({}: ProfilePageProps) {
 
       <div className="pt-4">
         <Button
+          icon={<ActionIcon name="logout" />}
           type="button"
           variant="secondary"
           size="md"
@@ -186,6 +186,19 @@ export function ProfilePage({}: ProfilePageProps) {
           Se déconnecter
         </Button>
       </div>
+      <ConfirmActionModal
+        open={logoutConfirmOpen}
+        title={messages.app.logout}
+        message={messages.auth.confirmLogout}
+        confirmLabel={messages.app.logout}
+        cancelLabel={messages.app.cancel}
+        confirmIcon="logout"
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          void logout();
+        }}
+      />
     </div>
   );
 }

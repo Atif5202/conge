@@ -360,10 +360,10 @@ export class AdminService {
 
     if (input.role === 'agent') {
       if (input.teamId === null) {
-        throw new ValidationError('Un agent doit être associé à une équipe gérée par un manager.');
+        throw new ValidationError('Un agent doit être associé à une équipe gérée par un manager ou un administrateur.');
       }
       if (!(await this.adminRepo.isTeamAssignableToAgent(input.teamId, actor.organizationId ?? null))) {
-        throw new ValidationError('L\'équipe doit être gérée par un manager actif de votre établissement.');
+        throw new ValidationError('L\'équipe doit être gérée par un manager ou un administrateur actif de votre établissement.');
       }
     } else if (input.teamId !== null) {
       const team = await this.adminRepo.findTeamById(input.teamId);

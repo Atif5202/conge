@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { OrganizationItem, UserProfile } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
@@ -120,7 +121,7 @@ export function SuperAdminPage() {
             Créez les établissements et leur compte administrateur initial.
           </p>
         </div>
-        <Button type="button" size="sm" onClick={() => setModalOpen(true)}>
+        <Button icon={<ActionIcon name="add" />} type="button" size="sm" onClick={() => setModalOpen(true)}>
           + Créer un établissement
         </Button>
       </div>
@@ -175,10 +176,10 @@ export function SuperAdminPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setModalOpen(false)} disabled={submitting}>
+            <Button icon={<ActionIcon name="cancel" />} type="button" variant="secondary" size="sm" onClick={() => setModalOpen(false)} disabled={submitting}>
               Annuler
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
+            <Button icon={<ActionIcon name="save" />} type="submit" size="sm" disabled={submitting}>
               {submitting ? 'Création…' : 'Créer l’établissement'}
             </Button>
           </div>

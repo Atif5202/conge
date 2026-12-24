@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http
 import { getMessages } from '../../shared/i18n';
 import type { PaginatedResult, RoleCode, TeamItem, UserProfile } from '../../shared/types';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
@@ -171,7 +172,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
       return;
     }
     if (createRole === 'agent' && createTeamId === null) {
-      toast({ type: 'error', message: 'Sélectionnez une équipe gérée par un manager actif de votre établissement.' });
+      toast({ type: 'error', message: 'Sélectionnez une équipe gérée par un manager ou un administrateur actif de votre établissement.' });
       return;
     }
     if (createPassword.length < 8) {
@@ -315,13 +316,14 @@ export function UserManagementPage({}: UserManagementPageProps) {
         const isSelf = row.id === user?.id;
         return (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setViewUser(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-            <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
+            <button type="button" onClick={() => setViewUser(row)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"><ActionIcon name="view" className="h-3.5 w-3.5" />Voir</button>
+            <button type="button" onClick={() => openEdit(row)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"><ActionIcon name="edit" className="h-3.5 w-3.5" />{messages.admin.editUserButton}</button>
             {!isSelf && (
-              <button type="button" onClick={() => openResetPassword(row.id)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.resetPasswordButton}</button>
+              <button type="button" onClick={() => openResetPassword(row.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"><ActionIcon name="reset-password" className="h-3.5 w-3.5" />{messages.admin.resetPasswordButton}</button>
             )}
             {!isSelf && (
               <button type="button" onClick={() => openDeactivate(row.id)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium ${row.isActive ? 'border-[#fecaca] bg-[#fff1f2] text-[var(--status-error)] hover:bg-[#ffe4e6]' : 'border-[#bbf7d0] bg-[#f0fdf4] text-[var(--status-success)] hover:bg-[#dcfce7]'}`}>
+                <ActionIcon name={row.isActive ? 'deactivate' : 'activate'} className="mr-1 inline h-3.5 w-3.5" />
                 {row.isActive ? messages.admin.deactivateUserButton : messages.admin.activateUserButton}
               </button>
             )}
@@ -342,7 +344,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
             Gestion des agents, rôles et équipes.
           </p>
         </div>
-        <Button type="button" variant="danger" size="sm" onClick={() => setCreateModalOpen(true)}>
+        <Button icon={<ActionIcon name="add-user" />} type="button" variant="danger" size="sm" onClick={() => setCreateModalOpen(true)}>
           Créer un utilisateur
         </Button>
       </div>
@@ -478,6 +480,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
             </div>
             <div className="pt-4 flex items-center justify-end gap-2">
               <Button
+                icon={<ActionIcon name="cancel" />}
                 type="button"
                 variant="secondary"
                 size="sm"
@@ -487,6 +490,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
                 Annuler
               </Button>
               <Button
+                icon={<ActionIcon name="edit" />}
                 type="button"
                 variant="danger"
                 size="sm"
@@ -522,6 +526,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -531,6 +536,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="reset-password" />}
               type="button"
               variant="danger"
               size="sm"
@@ -643,7 +649,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
               </select>
               {createRole === 'agent' && createTeamOptions.length === 0 ? (
                 <p className="text-xs text-[var(--status-warning)]">
-                  Aucune équipe n’est associée à un manager actif de votre établissement. Affectez d’abord un manager à une équipe.
+                  Aucune équipe n’est associée à un manager ou un administrateur actif de votre établissement. Affectez d’abord un responsable actif à une équipe.
                 </p>
               ) : null}
             </div>
@@ -661,10 +667,10 @@ export function UserManagementPage({}: UserManagementPageProps) {
           </div>
 
           <div className="pt-4 flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)} disabled={createLoading}>
+            <Button icon={<ActionIcon name="cancel" />} type="button" variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)} disabled={createLoading}>
               Annuler
             </Button>
-            <Button type="submit" variant="danger" size="sm" disabled={createLoading}>
+            <Button icon={<ActionIcon name="add-user" />} type="submit" variant="danger" size="sm" disabled={createLoading}>
               {createLoading ? 'Création…' : 'Créer'}
             </Button>
           </div>
@@ -689,6 +695,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
           </p>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -698,6 +705,7 @@ export function UserManagementPage({}: UserManagementPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name={users?.items.find((u) => u.id === deactivateUserId)?.isActive ? 'deactivate' : 'activate'} />}
               type="button"
               variant="danger"
               size="sm"

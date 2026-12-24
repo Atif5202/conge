@@ -10,6 +10,7 @@ import type {
 } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
@@ -370,10 +371,11 @@ export function TeamApprovalsPage() {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={handleCancelConfirm}>
+              <Button icon={<ActionIcon name="cancel" />} type="button" variant="secondary" size="sm" onClick={handleCancelConfirm}>
                 Annuler
               </Button>
               <Button
+                icon={<ActionIcon name={confirmDecision === 'approve' ? 'approve' : 'reject'} />}
                 type="button"
                 variant="danger"
                 size="sm"

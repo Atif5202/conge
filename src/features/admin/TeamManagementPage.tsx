@@ -3,11 +3,13 @@ import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http
 import { getMessages } from '../../shared/i18n';
 import type { TeamItem, UserProfile } from '../../shared/types';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 
 interface TeamManagementPageProps {}
 
@@ -29,6 +31,8 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
   const [memberSearch, setMemberSearch] = useState<string>('');
   const [search, setSearch] = useState<string>('');
   const [modalLoading, setModalLoading] = useState<boolean>(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -171,19 +175,22 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(messages.common.confirmDelete)) {
-      return;
-    }
+  const handleDelete = async () => {
+    if (pendingDeleteId === null) return;
+    setDeleteLoading(true);
     try {
-      await apiRequest(`/admin/teams/${id}`, { method: 'DELETE' });
+      await apiRequest(`/admin/teams/${pendingDeleteId}`, { method: 'DELETE' });
       toast({ type: 'success', message: messages.admin.teamDeleted });
+      setPendingDeleteId(null);
       void loadTeams();
     } catch (err) {
+      setPendingDeleteId(null);
       toast({
         type: 'error',
         message: err instanceof ApiRequestError ? err.message : messages.app.unexpectedError,
       });
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -216,6 +223,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
             onClick={() => setViewTeam(row)}
             className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
+            <ActionIcon name="view" className="mr-1 inline h-3.5 w-3.5" />
             Voir
           </button>
           <button
@@ -223,13 +231,15 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
             onClick={() => openEdit(row)}
             className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
+            <ActionIcon name="edit" className="mr-1 inline h-3.5 w-3.5" />
             {messages.admin.editUserButton}
           </button>
           <button
             type="button"
-            onClick={() => handleDelete(row.id)}
+            onClick={() => setPendingDeleteId(row.id)}
             className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
           >
+            <ActionIcon name="delete" className="mr-1 inline h-3.5 w-3.5" />
             {messages.common.delete}
           </button>
         </div>
@@ -259,6 +269,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
           </p>
         </div>
         <Button
+          icon={<ActionIcon name="add" />}
           type="button"
           variant="danger"
           size="sm"
@@ -400,6 +411,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -409,6 +421,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="save" />}
               type="button"
               variant="danger"
               size="sm"
@@ -420,6 +433,16 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
           </div>
         </form>
       </Modal>
+      <ConfirmActionModal
+        open={pendingDeleteId !== null}
+        title={messages.common.delete}
+        message={messages.common.confirmDelete}
+        confirmLabel={messages.common.delete}
+        cancelLabel={messages.app.cancel}
+        loading={deleteLoading}
+        onClose={() => setPendingDeleteId(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </div>
   );
 }

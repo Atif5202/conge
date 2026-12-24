@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatMessage, getMessages } from '../i18n';
 import { Button } from './Button';
+import { ActionIcon } from './ActionIcon';
 
 export interface TableColumn<T> {
   key: string;
@@ -106,6 +107,7 @@ export function DataTable<T>({
           </p>
           <div className="flex items-center gap-2">
             <Button
+              icon={<ActionIcon name="previous" />}
               variant="secondary"
               size="sm"
               disabled={page <= 1}
@@ -114,6 +116,7 @@ export function DataTable<T>({
               {messages.app.previousPage}
             </Button>
             <Button
+              icon={<ActionIcon name="next" />}
               variant="secondary"
               size="sm"
               disabled={page >= totalPages}

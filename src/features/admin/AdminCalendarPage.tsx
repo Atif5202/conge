@@ -4,6 +4,7 @@ import { getMessages } from '../../shared/i18n';
 import type { LeaveRequestItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { Select } from '../../shared/ui/Select';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -200,7 +201,7 @@ export function AdminCalendarPage({}: AdminCalendarPageProps) {
                 year: 'numeric',
               })}
             </h3>
-            <Button variant="secondary" size="sm" onClick={() => setSelectedDay(null)}>
+            <Button icon={<ActionIcon name="cancel" />} variant="secondary" size="sm" onClick={() => setSelectedDay(null)}>
               Fermer
             </Button>
           </div>

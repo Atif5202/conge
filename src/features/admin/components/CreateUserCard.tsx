@@ -3,6 +3,7 @@ import { apiRequest, ApiRequestError } from '../../../shared/api/http-client';
 import { getMessages } from '../../../shared/i18n';
 import type { RoleCode, TeamItem } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { Input } from '../../../shared/ui/Input';
 import { Select } from '../../../shared/ui/Select';
 import { useAuth } from '../../auth/AuthContext';
@@ -39,7 +40,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
   const handleCreateUser = async (event: FormEvent) => {
     event.preventDefault();
     if (newRole === 'agent' && !newTeamId) {
-      onError('Sélectionnez une équipe gérée par un manager actif de votre établissement.');
+      onError('Sélectionnez une équipe gérée par un manager ou un administrateur actif de votre établissement.');
       return;
     }
 
@@ -125,7 +126,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
         />
         {newRole === 'agent' && teamOptions.length === 0 ? (
           <p className="text-xs text-[var(--status-warning)] sm:col-span-2 lg:col-span-3">
-            Aucune équipe n’est associée à un manager actif de votre établissement. Affectez d’abord un manager à une équipe.
+            Aucune équipe n’est associée à un manager ou un administrateur actif de votre établissement. Affectez d’abord un responsable actif à une équipe.
           </p>
         ) : null}
         <Input
@@ -137,7 +138,7 @@ export function CreateUserCard({ teams, onSuccess, onError }: CreateUserCardProp
           onChange={(e) => setNewPassword(e.target.value)}
         />
         <div className="sm:col-span-2 flex items-end justify-end">
-          <Button type="submit">{messages.admin.createUserButton}</Button>
+          <Button icon={<ActionIcon name="add-user" />} type="submit">{messages.admin.createUserButton}</Button>
         </div>
       </form>
     </section>

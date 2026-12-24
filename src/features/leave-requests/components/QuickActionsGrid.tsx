@@ -65,33 +65,27 @@ export function QuickActionsGrid({
         <button
           type="button"
           onClick={onStartNewRequest}
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-pink)]/40 p-4 flex flex-col items-center justify-center gap-2.5 text-center transition-colors cursor-pointer"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-pink)]/40 p-4 flex items-center justify-center gap-2.5 text-left transition-colors cursor-pointer"
         >
-          <span className="h-10 w-10 rounded-full bg-[var(--pastel-pink)] flex items-center justify-center text-[var(--text-primary)]">
-            <PlusCircle className="h-4 w-4" />
-          </span>
+          <PlusCircle className="h-4 w-4 shrink-0" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">Nouvelle demande</span>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate?.('calendar')}
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-ice)]/60 p-4 flex flex-col items-center justify-center gap-2.5 text-center transition-colors cursor-pointer"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-ice)]/60 p-4 flex items-center justify-center gap-2.5 text-left transition-colors cursor-pointer"
         >
-          <span className="h-10 w-10 rounded-full bg-[var(--pastel-ice)] flex items-center justify-center text-[var(--text-primary)]">
-            <Calendar className="h-4 w-4" />
-          </span>
+          <Calendar className="h-4 w-4 shrink-0" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">Calendrier ouvré</span>
         </button>
 
         <button
           type="button"
           onClick={onScrollToHistory}
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-lavender)]/70 p-4 flex flex-col items-center justify-center gap-2.5 text-center transition-colors cursor-pointer"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-lavender)]/70 p-4 flex items-center justify-center gap-2.5 text-left transition-colors cursor-pointer"
         >
-          <span className="h-10 w-10 rounded-full bg-[var(--pastel-lavender)] flex items-center justify-center text-[var(--text-primary)]">
-            <History className="h-4 w-4" />
-          </span>
+          <History className="h-4 w-4 shrink-0" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">Mouvements solde</span>
         </button>
 
@@ -104,11 +98,9 @@ export function QuickActionsGrid({
               onScrollToRequests();
             }
           }}
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-sand)]/70 p-4 flex flex-col items-center justify-center gap-2.5 text-center transition-colors cursor-pointer"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--pastel-sand)]/70 p-4 flex items-center justify-center gap-2.5 text-left transition-colors cursor-pointer"
         >
-          <span className="h-10 w-10 rounded-full bg-[var(--pastel-sand)] flex items-center justify-center text-[var(--text-primary)]">
-            <RoleTileIcon className="h-4 w-4" />
-          </span>
+          <RoleTileIcon className="h-4 w-4 shrink-0" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">{roleQuickTile.label}</span>
         </button>
       </div>

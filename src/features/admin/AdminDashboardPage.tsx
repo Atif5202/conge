@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import { Clock, FileText, Users, CheckCircle2 } from 'lucide-react';
 import { apiRequest, ApiRequestError, isAbortError } from '../../shared/api/http-client';
 import { getMessages } from '../../shared/i18n';
@@ -242,8 +243,8 @@ export function AdminDashboardPage({}: AdminDashboardPageProps) {
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">État des dernières demandes</p>
             </div>
-            <button type="button" className="h-6 w-6 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer">
-              …
+            <button type="button" aria-label="Plus d’options" className="h-6 w-6 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer">
+              <MoreHorizontal aria-hidden="true" className="h-4 w-4 mx-auto" />
             </button>
           </div>
           <div className="flex items-end justify-around h-64 gap-2">

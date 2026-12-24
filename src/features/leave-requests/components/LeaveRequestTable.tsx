@@ -1,5 +1,6 @@
 import { type RoleCode } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
+import { ActionIcon } from '../../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../../shared/ui/DataTable';
 import { StatusBadge } from '../../../shared/ui/StatusBadge';
 import { formatIsoDateLabel } from '../../../shared/working-days';
@@ -121,16 +122,18 @@ export function LeaveRequestTable({
               <button
                 type="button"
                 onClick={() => onView(row.id)}
-                className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
+                <ActionIcon name="view" className="h-3.5 w-3.5" />
                 {messages.leaveRequests.viewAction}
               </button>
               {row.status === 'pending' && (
                 <button
                   type="button"
                   onClick={() => onEdit(row.id)}
-                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 >
+                  <ActionIcon name="edit" className="h-3.5 w-3.5" />
                   {messages.leaveRequests.editAction}
                 </button>
               )}
@@ -144,8 +147,9 @@ export function LeaveRequestTable({
                       onCancel(row.id);
                     }
                   }}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
                 >
+                  <ActionIcon name="cancel" className="h-3.5 w-3.5" />
                   {messages.leaveRequests.cancelActionLabel}
                 </button>
               )}
@@ -160,15 +164,17 @@ export function LeaveRequestTable({
               <button
                 type="button"
                 onClick={() => onApprove(row.id)}
-                className="px-2.5 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] text-xs font-medium text-[var(--status-success)] hover:bg-[#dcfce7]"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] text-xs font-medium text-[var(--status-success)] hover:bg-[#dcfce7]"
               >
+                <ActionIcon name="approve" className="h-3.5 w-3.5" />
                 {messages.approvals.approveButton}
               </button>
               <button
                 type="button"
                 onClick={() => onReject(row.id)}
-                className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
               >
+                <ActionIcon name="reject" className="h-3.5 w-3.5" />
                 {messages.approvals.rejectButton}
               </button>
             </div>
@@ -181,8 +187,9 @@ export function LeaveRequestTable({
             <button
               type="button"
               onClick={() => onView(row.id)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
+              <ActionIcon name="view" className="h-3.5 w-3.5" />
               {messages.leaveRequests.viewAction}
             </button>
           );

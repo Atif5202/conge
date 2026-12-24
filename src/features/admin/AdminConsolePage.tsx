@@ -11,6 +11,7 @@ import type {
   TeamItem,
 } from '../../shared/types';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
@@ -232,7 +233,7 @@ export function AdminConsolePage() {
               }}
             />
           </div>
-          <Button variant="secondary" onClick={() => void handleOpenApi()}>
+          <Button icon={<ActionIcon name="api-docs" />} variant="secondary" onClick={() => void handleOpenApi()}>
             {messages.admin.openApiButton}
           </Button>
         </div>

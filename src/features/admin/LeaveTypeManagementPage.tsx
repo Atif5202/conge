@@ -4,10 +4,12 @@ import { getMessages } from '../../shared/i18n';
 import type { LeaveTypeItem } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
+import { ConfirmActionModal } from '../../shared/ui/ConfirmActionModal';
 import { useAuth } from '../auth/AuthContext';
 
 interface LeaveTypeManagementPageProps {}
@@ -32,6 +34,8 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
   const [isActive, setIsActive] = useState<boolean>(true);
   const [isSystem, setIsSystem] = useState<boolean>(false);
   const [modalLoading, setModalLoading] = useState<boolean>(false);
+  const [pendingDelete, setPendingDelete] = useState<LeaveTypeItem | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -114,18 +118,21 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
     }
   };
 
-  const handleDelete = async (leaveType: LeaveTypeItem) => {
-    if (!window.confirm(`${messages.common.confirmDelete}\n\n${leaveType.code} — ${leaveType.label}`)) {
-      return;
-    }
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
     setError(null);
     setFeedback(null);
+    setDeleteLoading(true);
     try {
-      await apiRequest(`/admin/leave-types/${leaveType.id}`, { method: 'DELETE' });
+      await apiRequest(`/admin/leave-types/${pendingDelete.id}`, { method: 'DELETE' });
       setFeedback(messages.admin.leaveTypeDeleted);
+      setPendingDelete(null);
       void loadTypes();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      setPendingDelete(null);
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -164,15 +171,16 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
       align: 'right',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setViewType(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">Voir</button>
-          <button type="button" onClick={() => openEdit(row)} className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">{messages.admin.editUserButton}</button>
+          <button type="button" onClick={() => setViewType(row)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"><ActionIcon name="view" className="h-3.5 w-3.5" />Voir</button>
+          <button type="button" onClick={() => openEdit(row)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"><ActionIcon name="edit" className="h-3.5 w-3.5" />{messages.admin.editUserButton}</button>
           {!row.isSystem && (
             <button
               type="button"
-              onClick={() => handleDelete(row)}
+              onClick={() => setPendingDelete(row)}
               aria-label={`Supprimer le type de congé ${row.label}`}
               className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
             >
+              <ActionIcon name="delete" className="mr-1 inline h-3.5 w-3.5" />
               {messages.common.delete}
             </button>
           )}
@@ -193,6 +201,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
           </p>
         </div>
         <Button
+          icon={<ActionIcon name="add" />}
           type="button"
           variant="danger"
           size="sm"
@@ -225,6 +234,18 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
           </div>
         ) : null}
       </Modal>
+      <ConfirmActionModal
+        open={pendingDelete !== null}
+        title={messages.common.delete}
+        message={pendingDelete
+          ? `${messages.common.confirmDelete}\n\n${pendingDelete.code} — ${pendingDelete.label}`
+          : messages.common.confirmDelete}
+        confirmLabel={messages.common.delete}
+        cancelLabel={messages.app.cancel}
+        loading={deleteLoading}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => void handleDelete()}
+      />
 
       {/* Create/Edit Modal */}
       <Modal
@@ -298,6 +319,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
           </div>
           <div className="pt-4 flex items-center justify-end gap-2">
             <Button
+              icon={<ActionIcon name="cancel" />}
               type="button"
               variant="secondary"
               size="sm"
@@ -307,6 +329,7 @@ export function LeaveTypeManagementPage({}: LeaveTypeManagementPageProps) {
               Annuler
             </Button>
             <Button
+              icon={<ActionIcon name="save" />}
               type="button"
               variant="danger"
               size="sm"
