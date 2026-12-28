@@ -34,6 +34,16 @@ test('non-agent users can still be created without a team', () => {
   assert.equal(result.success, true);
 });
 
+test('HR users can be created without being assigned to a team', () => {
+  const result = createUserSchema.safeParse({
+    ...userInput,
+    role: 'hr',
+    teamId: null,
+  });
+
+  assert.equal(result.success, true);
+});
+
 test('ordinary administrators cannot create another admin account', () => {
   const result = createUserSchema.safeParse({
     ...userInput,

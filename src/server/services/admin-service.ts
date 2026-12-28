@@ -405,7 +405,7 @@ export class AdminService {
         action: 'user_created',
         targetType: 'user',
         targetId: String(newId),
-        details: `Création agent ${input.matricule} (${input.role})`,
+        details: `Création utilisateur ${input.matricule} (${input.role})`,
         createdAtUtc: nowUtc,
       });
 

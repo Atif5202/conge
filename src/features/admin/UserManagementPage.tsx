@@ -574,8 +574,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleCreateUser(); }}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">Matricule</label>
+              <label htmlFor="create-user-matricule" className="text-xs font-medium text-[var(--text-secondary)] block">Matricule</label>
               <input
+                id="create-user-matricule"
                 type="text"
                 value={createMatricule}
                 onChange={(e) => setCreateMatricule(e.target.value)}
@@ -584,8 +585,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">Rôle</label>
+              <label htmlFor="create-user-role" className="text-xs font-medium text-[var(--text-secondary)] block">Rôle</label>
               <select
+                id="create-user-role"
                 value={createRole}
                 onChange={(e) => {
                   setCreateRole(e.target.value as RoleCode);
@@ -599,8 +601,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">Prénom</label>
+              <label htmlFor="create-user-first-name" className="text-xs font-medium text-[var(--text-secondary)] block">Prénom</label>
               <input
+                id="create-user-first-name"
                 type="text"
                 value={createFirstName}
                 onChange={(e) => setCreateFirstName(e.target.value)}
@@ -609,8 +612,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">Nom</label>
+              <label htmlFor="create-user-last-name" className="text-xs font-medium text-[var(--text-secondary)] block">Nom</label>
               <input
+                id="create-user-last-name"
                 type="text"
                 value={createLastName}
                 onChange={(e) => setCreateLastName(e.target.value)}
@@ -619,8 +623,9 @@ export function UserManagementPage({}: UserManagementPageProps) {
               />
             </div>
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">E-mail</label>
+              <label htmlFor="create-user-email" className="text-xs font-medium text-[var(--text-secondary)] block">E-mail</label>
               <input
+                id="create-user-email"
                 type="email"
                 value={createEmail}
                 onChange={(e) => setCreateEmail(e.target.value)}
@@ -629,10 +634,11 @@ export function UserManagementPage({}: UserManagementPageProps) {
               />
             </div>
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium text-[var(--text-secondary)] block">
+              <label htmlFor="create-user-team" className="text-xs font-medium text-[var(--text-secondary)] block">
                 {createRole === 'agent' ? 'Équipe (manager)' : 'Équipe'}
               </label>
               <select
+                id="create-user-team"
                 value={createTeamId ?? ''}
                 onChange={(e) => setCreateTeamId(e.target.value ? Number(e.target.value) : null)}
                 className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm"
