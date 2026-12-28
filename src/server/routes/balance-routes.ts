@@ -33,6 +33,7 @@ export function createBalanceRouter(
       const { page, pageSize, month } = parsePaginationParams(req.query as Record<string, unknown>);
       const overview = await balanceService.getUserBalanceOverview({
         userId: req.user!.id,
+        organizationId: req.user!.organizationId,
         month,
         page,
         pageSize,
@@ -45,7 +46,10 @@ export function createBalanceRouter(
 
   router.get('/me/by-type', requireAuth, async (req: AuthenticatedRequest, res, next) => {
     try {
-      const balances = await balanceService.getBalanceByLeaveTypeForUser(req.user!.id);
+      const balances = await balanceService.getBalanceByLeaveTypeForUser(
+        req.user!.id,
+        req.user!.organizationId,
+      );
       res.json({ items: balances });
     } catch (error) {
       next(error);

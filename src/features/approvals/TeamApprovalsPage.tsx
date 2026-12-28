@@ -266,7 +266,10 @@ export function TeamApprovalsPage() {
               >
                 <p className="text-sm font-semibold text-[var(--text-primary)]">{team.name}</p>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  {team.memberCount} {messages.approvals.teamMembersLabel}
+                  {team.memberCount}{' '}
+                  {team.memberCount === 1
+                    ? messages.approvals.teamMemberLabel
+                    : messages.approvals.teamMembersLabel}
                 </p>
               </div>
             ))}

@@ -44,6 +44,7 @@ export class BalanceService {
 
   async getUserBalanceOverview(input: {
     userId: number;
+    organizationId?: number | null;
     month?: string;
     page: number;
     pageSize: number;
@@ -54,7 +55,7 @@ export class BalanceService {
   }> {
     const availableDays = await this.balanceRepo.getBalanceForUser(input.userId);
     const monthlyAccrualDays = await this.getMonthlyAccrualRate();
-    await this.ensureLeaveTypeBalancesForUser(input.userId);
+    await this.ensureLeaveTypeBalancesForUser(input.userId, input.organizationId);
     const transactions = await this.balanceRepo.listTransactions({
       userId: input.userId,
       month: input.month,
@@ -66,9 +67,12 @@ export class BalanceService {
   }
 
   /** Initialise les soldes par type de congé pour un utilisateur (lazy init). */
-  async ensureLeaveTypeBalancesForUser(userId: number): Promise<void> {
-    const leaveTypes = await this.leaveRepo.listLeaveTypes();
-    const existing = await this.balanceRepo.getBalanceByLeaveTypeForUser(userId);
+  async ensureLeaveTypeBalancesForUser(
+    userId: number,
+    organizationId?: number | null,
+  ): Promise<void> {
+    const leaveTypes = await this.leaveRepo.listLeaveTypes(organizationId);
+    const existing = await this.balanceRepo.getBalanceByLeaveTypeForUser(userId, organizationId);
     const existingTypeIds = new Set(existing.map((t) => t.leaveTypeId));
     const nowUtc = new Date().toISOString();
     for (const lt of leaveTypes) {
@@ -78,8 +82,11 @@ export class BalanceService {
     }
   }
 
-  async getBalanceByLeaveTypeForUser(userId: number): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
-    return this.balanceRepo.getBalanceByLeaveTypeForUser(userId);
+  async getBalanceByLeaveTypeForUser(
+    userId: number,
+    organizationId?: number | null,
+  ): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
+    return this.balanceRepo.getBalanceByLeaveTypeForUser(userId, organizationId);
   }
 
   async listTeamBalances(input: {

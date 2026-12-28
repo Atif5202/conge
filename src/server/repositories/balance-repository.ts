@@ -230,7 +230,7 @@ export class BalanceRepository {
         SELECT
           u.id AS userId,
           u.matricule,
-          u.first_name || ' ' || u.last_name AS agentName,
+          CONCAT(u.first_name, ' ', u.last_name) AS agentName,
           u.team_id AS teamId,
           t.name AS teamName,
           r.code AS role,
@@ -340,7 +340,7 @@ export class BalanceRepository {
           bt.id,
           bt.user_id AS userId,
           u.matricule,
-          u.first_name || ' ' || u.last_name AS agentName,
+          CONCAT(u.first_name, ' ', u.last_name) AS agentName,
           u.team_id AS teamId,
           t.name AS teamName,
           u.organization_id AS organizationId,
@@ -414,7 +414,14 @@ export class BalanceRepository {
     };
   }
 
-  async getBalanceByLeaveTypeForUser(userId: number): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
+  async getBalanceByLeaveTypeForUser(
+    userId: number,
+    organizationId?: number | null,
+  ): Promise<Array<{ leaveTypeId: number; leaveTypeCode: string; leaveTypeLabel: string; availableDays: number }>> {
+    const organizationCondition =
+      organizationId === undefined ? '' : 'AND lt.organization_id <=> ?';
+    const params: Array<number | null> =
+      organizationId === undefined ? [userId] : [userId, organizationId];
     const rows = (await this.db
       .prepare(`
         SELECT
@@ -425,9 +432,10 @@ export class BalanceRepository {
         FROM leave_types lt
         LEFT JOIN leave_type_balances ltb ON ltb.user_id = ? AND ltb.leave_type_id = lt.id
         WHERE lt.is_active = 1
+          ${organizationCondition}
         ORDER BY lt.id ASC
       `)
-      .all([userId])) as Array<Record<string, unknown>>;
+      .all(params)) as Array<Record<string, unknown>>;
 
     return rows.map((row) => ({
       leaveTypeId: Number(row.leaveTypeId),
@@ -492,7 +500,7 @@ export class BalanceRepository {
           mba.id,
           mba.user_id AS userId,
           u.matricule,
-          u.first_name || ' ' || u.last_name AS agentName,
+          CONCAT(u.first_name, ' ', u.last_name) AS agentName,
           u.organization_id AS organizationId,
           (SELECT o.name FROM organizations o WHERE o.id = u.organization_id) AS organizationName,
           mba.adjusted_by_user_id AS adjustedByUserId,

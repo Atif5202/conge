@@ -168,7 +168,10 @@ export function ManagerDashboardPage() {
                   >
                     <p className="text-sm font-semibold text-[var(--text-primary)]">{team.name}</p>
                     <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {team.memberCount} {messages.managerDashboard.activeAgents}
+                      {team.memberCount}{' '}
+                      {team.memberCount === 1
+                        ? messages.managerDashboard.activeAgent
+                        : messages.managerDashboard.activeAgents}
                     </p>
                   </article>
                 ))}

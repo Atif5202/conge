@@ -99,11 +99,11 @@ export class LeaveRequestRepository {
     this.db = db;
   }
 
-  async listLeaveTypes(organizationId?: number): Promise<LeaveTypeItem[]> {
+  async listLeaveTypes(organizationId?: number | null): Promise<LeaveTypeItem[]> {
     const conditions = ['is_active = 1'];
-    const params: Array<string | number> = [];
+    const params: Array<string | number | null> = [];
     if (organizationId !== undefined) {
-      conditions.push('organization_id = ?');
+      conditions.push('organization_id <=> ?');
       params.push(organizationId);
     }
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
