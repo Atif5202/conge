@@ -93,7 +93,7 @@ export function LeaveCalendarPage() {
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">{calendarSubtitle}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="calendar-month-controls flex w-full items-center gap-2 sm:w-auto">
           <Button
             icon={<ActionIcon name="previous" />}
             type="button"

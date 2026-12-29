@@ -92,7 +92,7 @@ export function TopHeader({
 
   return (
     <>
-      <header className="px-4 sm:px-8 pt-5 pb-4 flex flex-col gap-4">
+      <header className="app-top-header px-4 sm:px-8 pt-5 pb-4 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -110,7 +110,7 @@ export function TopHeader({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="app-header-actions flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={handleThemeToggle}
@@ -173,8 +173,14 @@ export function TopHeader({
             </div>
 
             {user.role !== 'admin' && user.role !== 'superadmin' && (
-              <Button icon={<ActionIcon name="add" />} variant="danger" size="sm" onClick={onJumpToNewRequest}>
-                <span>Créer une demande</span>
+              <Button
+                icon={<ActionIcon name="add" />}
+                variant="danger"
+                size="sm"
+                className="app-create-request-button"
+                onClick={onJumpToNewRequest}
+              >
+                <span className="app-create-request-label">Créer une demande</span>
               </Button>
             )}
           </div>

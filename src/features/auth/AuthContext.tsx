@@ -4,6 +4,7 @@ import {
   ApiRequestError,
   getAuthToken,
   getUserFriendlyErrorMessage,
+  isRememberMeEnabled,
   loadCsrfToken,
   setAuthToken,
 } from '../../shared/api/http-client';
@@ -14,7 +15,7 @@ interface AuthContextValue {
   balanceDays: number;
   loading: boolean;
   authError: string | null;
-  loginWithSession: (session: AuthSessionResponse) => void;
+  loginWithSession: (session: AuthSessionResponse, rememberMe: boolean) => void;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -27,8 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const loginWithSession = useCallback((session: AuthSessionResponse) => {
-    setAuthToken(session.token);
+  const loginWithSession = useCallback((session: AuthSessionResponse, rememberMe: boolean) => {
+    setAuthToken(session.token, rememberMe);
     setAuthError(null);
     setUser(session.user);
     setBalanceDays(session.balanceDays);
@@ -75,9 +76,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshProfile]);
 
-  // Déconnexion automatique après 30 minutes d'inactivité.
+  const authToken = getAuthToken();
+  const rememberMe = isRememberMeEnabled();
+
+  // Les sessions temporaires sont fermées après 30 minutes d'inactivité.
   useEffect(() => {
-    if (!getAuthToken()) {
+    if (!authToken || rememberMe) {
       return;
     }
     const INACTIVITY_LIMIT = 30 * 60 * 1000; // 30 minutes
@@ -105,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       clearInterval(interval);
     };
-  }, [logout, getAuthToken()]);
+  }, [logout, authToken, rememberMe]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -118,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setBalanceDays(0);
         return;
       }
-      setAuthToken(event.newValue);
+      setAuthToken(event.newValue, true);
       void refreshProfile();
     };
 

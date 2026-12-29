@@ -10,7 +10,7 @@ import { Input } from '../../../shared/ui/Input';
 interface SignInFormProps {
   initialMatricule?: string;
   initialInfo?: string | null;
-  onSuccess: (session: AuthSessionResponse) => void;
+  onSuccess: (session: AuthSessionResponse, rememberMe: boolean) => void;
   onForgotPassword: () => void;
 }
 
@@ -23,6 +23,7 @@ export function SignInForm({
   const messages = getMessages('fr');
   const [matricule, setMatricule] = useState(initialMatricule);
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,11 +34,11 @@ export function SignInForm({
     try {
       const session = await apiRequest<AuthSessionResponse>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ matricule, password }),
+        body: JSON.stringify({ matricule, password, rememberMe }),
       });
-      onSuccess(session);
+      onSuccess(session, rememberMe);
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+      setError(err instanceof Error ? err.message : messages.app.unexpectedError);
     } finally {
       setSubmitting(false);
     }
@@ -70,6 +71,15 @@ export function SignInForm({
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
         />
+        <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)}
+            className="h-4 w-4 rounded border-[var(--border-input-normal)] accent-[var(--accent-primary)]"
+          />
+          {messages.auth.rememberMe}
+        </label>
         <div className="flex items-center justify-between gap-3 pt-1">
           <button
             type="button"

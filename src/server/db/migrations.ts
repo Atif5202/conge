@@ -380,6 +380,19 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE leave_types DROP INDEX uq_leave_types_organization_code;
     `,
   },
+  {
+    version: 12,
+    name: 'persistent_remembered_sessions',
+    sql: `
+      ALTER TABLE sessions MODIFY expires_at_utc VARCHAR(64) NULL;
+    `,
+    rollback: `
+      UPDATE sessions
+      SET expires_at_utc = DATE_FORMAT(UTC_TIMESTAMP() + INTERVAL 1 DAY, '%Y-%m-%dT%H:%i:%s.000Z')
+      WHERE expires_at_utc IS NULL;
+      ALTER TABLE sessions MODIFY expires_at_utc VARCHAR(64) NOT NULL;
+    `,
+  },
 ];
 
 /**

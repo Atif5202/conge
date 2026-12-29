@@ -34,7 +34,7 @@ export function CalendarMonthGrid({
   const isAgentView = userRole === 'agent';
 
   return (
-    <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+    <div className="calendar-month-grid rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 sm:p-5">
       {loading ? (
         <p className="py-12 text-center text-sm text-[var(--text-secondary)]">
           {messages.app.loading}

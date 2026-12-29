@@ -34,6 +34,27 @@ async function setupTestServices() {
   return { db, config, authService, balanceService, getResetEmail: () => resetEmail };
 }
 
+test('remembered sessions remain valid after temporary sessions expire until manually logged out', async () => {
+  const { db, authService } = await setupTestServices();
+  const temporary = await authService.login('MAT-0102', 'ValidPass123!');
+  const remembered = await authService.login('MAT-0102', 'ValidPass123!', true);
+
+  const sessions = await db
+    .prepare('SELECT expires_at_utc AS expiresAtUtc FROM sessions ORDER BY id ASC')
+    .all();
+  assert.equal(sessions.length, 2);
+  assert.ok(sessions[0].expiresAtUtc);
+  assert.equal(sessions[1].expiresAtUtc, null);
+
+  await db.prepare('UPDATE sessions SET expires_at_utc = ? WHERE expires_at_utc IS NOT NULL')
+    .run(['2000-01-01T00:00:00.000Z']);
+  assert.equal(await authService.authenticateToken(temporary.token), null);
+  assert.ok(await authService.authenticateToken(remembered.token));
+
+  await authService.logout(remembered.token);
+  assert.equal(await authService.authenticateToken(remembered.token), null);
+});
+
 test('startup provisions the configured superadministrator exactly once', async () => {
   const db = await openTestDatabase();
   await runMigrations(db);

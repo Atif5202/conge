@@ -17,6 +17,7 @@ export const passwordSchema = z
 export const loginSchema = z.object({
   matricule: matriculeSchema,
   password: z.string().min(1, 'Le mot de passe est requis').max(128),
+  rememberMe: z.boolean().default(false),
 });
 
 export const resetRequestSchema = z.object({

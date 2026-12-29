@@ -1,1 +1,0 @@
-function e(e,t){return e.filter(e=>e.organizationId===t&&e.managerUserId!==null&&e.managerRole===`manager`&&e.managerIsActive&&e.managerName!==null).map(e=>({value:String(e.id),label:`${e.managerName} — ${e.name}`}))}export{e as t};

@@ -60,9 +60,9 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+    <div className="data-table-shell rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="data-table w-full min-w-[720px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
               {columns.map((col) => (

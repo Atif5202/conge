@@ -62,7 +62,7 @@ export class AuthService {
     this.emailSender = options?.emailSender;
   }
 
-  async login(matricule: string, password: string): Promise<AuthSessionResponse> {
+  async login(matricule: string, password: string, rememberMe = false): Promise<AuthSessionResponse> {
     const user = await this.authRepo.findUserByMatricule(matricule);
     if (!user || !user.isActive) {
       throw new AuthError('Matricule ou mot de passe incorrect.');
@@ -113,7 +113,9 @@ export class AuthService {
     await this.authRepo.resetLoginFailures(user.id);
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = hashToken(rawToken, this.config.sessionSecret);
-    const expiresAtUtc = new Date(now.getTime() + 24 * 60 * 60_000).toISOString();
+    const expiresAtUtc = rememberMe
+      ? null
+      : new Date(now.getTime() + 24 * 60 * 60_000).toISOString();
 
     await this.authRepo.createSession(tokenHash, user.id, expiresAtUtc, now.toISOString());
     await this.adminRepo.insertAuditLog({

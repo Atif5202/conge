@@ -180,3 +180,109 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+html,
+body,
+#root {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 639px) {
+  .app-top-header {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .app-top-header h1 {
+    max-width: 9rem;
+  }
+
+  .app-create-request-label {
+    display: none;
+  }
+
+  .app-create-request-button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .app-header-actions {
+    gap: 0.375rem;
+  }
+
+  .calendar-month-controls {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+
+  .calendar-month-controls > button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .calendar-month-controls > button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .calendar-month-controls > div,
+  .calendar-month-controls select {
+    width: 100%;
+  }
+
+  .calendar-month-grid {
+    border-radius: 18px;
+  }
+
+  .calendar-month-grid .grid-cols-7 {
+    gap: 0.25rem;
+  }
+
+  .calendar-month-grid button {
+    min-height: 58px;
+    padding: 0.375rem;
+    border-radius: 12px;
+  }
+
+  .calendar-month-grid div.min-h-\[78px\] {
+    min-height: 58px;
+  }
+
+  .calendar-month-grid button p {
+    display: none;
+  }
+
+  .data-table-shell {
+    border-radius: 16px;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .app-top-header h1 {
+    max-width: 6.5rem;
+  }
+
+  .app-top-header h1 {
+    font-size: 1rem;
+  }
+
+  .app-header-actions > button[aria-label*="mode"] {
+    display: none;
+  }
+
+  .app-header-actions {
+    gap: 0.25rem;
+  }
+}

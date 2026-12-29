@@ -64,7 +64,7 @@ export function LoginPage() {
               key={prefillMatricule}
               initialMatricule={prefillMatricule}
               initialInfo={statusInfo}
-              onSuccess={loginWithSession}
+              onSuccess={(session, rememberMe) => loginWithSession(session, rememberMe)}
               onForgotPassword={() => {
                 setStatusInfo(null);
                 setView('reset');

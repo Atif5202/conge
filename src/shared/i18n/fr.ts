@@ -79,6 +79,7 @@ export const frMessages = {
     matriculeLabel: 'Matricule',
     matriculePlaceholder: 'Ex. MAT-0102',
     passwordLabel: 'Mot de passe',
+    rememberMe: 'Se souvenir de moi',
     signInButton: 'Se connecter',
     forgotPasswordLink: 'Mot de passe oublié',
     confirmLogout: 'Voulez-vous vraiment vous déconnecter ?',

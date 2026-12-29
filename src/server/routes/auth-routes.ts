@@ -31,7 +31,7 @@ export function createAuthRouter(
   router.post('/login', authRateLimiter, accountRateLimiter, async (req, res, next) => {
     try {
       const parsed = loginSchema.parse(req.body);
-      const session = await authService.login(parsed.matricule, parsed.password);
+      const session = await authService.login(parsed.matricule, parsed.password, parsed.rememberMe);
       res.status(200).json(session);
     } catch (error) {
       next(error);

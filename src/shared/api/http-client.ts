@@ -48,19 +48,52 @@ export function getUserFriendlyErrorMessage(
 }
 
 let memoryToken: string | null = null;
+let memoryRememberMe = false;
 let csrfToken: string | null = null;
 let csrfTokenRequest: Promise<void> | null = null;
 const TOKEN_KEY = 'conge_auth_token';
 
-export function setAuthToken(token: string | null): void {
-  memoryToken = token;
+const SESSION_TOKEN_KEY = 'conge_session_auth_token';
+
+export function setAuthToken(token: string | null, rememberMe = false): void {
+  if (!token) {
+    memoryToken = null;
+    memoryRememberMe = false;
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {}
+    try {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    } catch {}
+    return;
+  }
   try {
-    if (token) {
+    if (rememberMe) {
       localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+    }
+  } catch {
+    throw new Error('Impossible de conserver la session dans ce navigateur.');
+  }
+  try {
+    if (rememberMe) {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
     } else {
       localStorage.removeItem(TOKEN_KEY);
     }
-  } catch {}
+  } catch {
+    try {
+      if (rememberMe) {
+        localStorage.removeItem(TOKEN_KEY);
+      } else {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      }
+    } catch {}
+    throw new Error('Impossible de remplacer la session existante dans ce navigateur.');
+  }
+  memoryToken = token;
+  memoryRememberMe = rememberMe;
 }
 
 export function getAuthToken(): string | null {
@@ -71,10 +104,30 @@ export function getAuthToken(): string | null {
     const stored = localStorage.getItem(TOKEN_KEY);
     if (stored) {
       memoryToken = stored;
+      memoryRememberMe = true;
       return stored;
     }
   } catch {}
+  try {
+    const sessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (sessionToken) {
+      memoryToken = sessionToken;
+      memoryRememberMe = false;
+      return sessionToken;
+    }
+  } catch {}
   return null;
+}
+
+export function isRememberMeEnabled(): boolean {
+  if (memoryToken) {
+    return memoryRememberMe;
+  }
+  try {
+    return localStorage.getItem(TOKEN_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function setCsrfToken(token: string | null): void {
@@ -225,8 +278,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestOptions = {}):
       lastError = new ApiRequestError(response.status, code, message);
 
       if (response.status === 401) {
-        memoryToken = null;
-        try { localStorage.removeItem('conge_auth_token'); } catch {}
+        setAuthToken(null);
         throw lastError;
       }
 

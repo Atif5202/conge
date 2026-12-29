@@ -126,7 +126,7 @@ export class AuthRepository {
       .run([passwordHash, userId]);
   }
 
-  async createSession(tokenHash: string, userId: number, expiresAtUtc: string, createdAtUtc: string): Promise<void> {
+  async createSession(tokenHash: string, userId: number, expiresAtUtc: string | null, createdAtUtc: string): Promise<void> {
     await this.db
       .prepare('INSERT INTO sessions (token_hash, user_id, organization_id, expires_at_utc, created_at_utc) VALUES (?, ?, (SELECT organization_id FROM users WHERE id = ?), ?, ?)')
       .run([tokenHash, userId, userId, expiresAtUtc, createdAtUtc]);
@@ -154,7 +154,7 @@ export class AuthRepository {
           u.created_at_utc AS createdAtUtc
         FROM sessions s
         INNER JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = ? AND s.expires_at_utc > ?
+        WHERE s.token_hash = ? AND (s.expires_at_utc IS NULL OR s.expires_at_utc > ?)
       `)
       .get([tokenHash, nowUtc])) as Record<string, unknown> | undefined;
 
