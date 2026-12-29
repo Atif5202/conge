@@ -235,6 +235,7 @@ export class BalanceRepository {
           t.name AS teamName,
           r.code AS role,
           COALESCE(lb.available_days, 0) AS availableDays,
+          u.created_at_utc AS hireDate,
           COALESCE(lb.updated_at_utc, u.created_at_utc) AS updatedAtUtc
         FROM users u
         INNER JOIN roles r ON r.id = u.role_id
@@ -256,6 +257,7 @@ export class BalanceRepository {
       organizationName: row.organizationName !== null ? String(row.organizationName) : null,
       role: String(row.role) as RoleCode,
       availableDays: Number(row.availableDays),
+      hireDate: String(row.hireDate),
       updatedAtUtc: String(row.updatedAtUtc),
     }));
 

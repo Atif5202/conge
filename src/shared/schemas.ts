@@ -79,6 +79,16 @@ export const processApprovalSchema = z.object({
     .max(400, 'Le commentaire ne doit pas dépasser 400 caractères'),
 });
 
+export const createHrUserSchema = z.object({
+  matricule: matriculeSchema,
+  firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
+  lastName: z.string().trim().min(1, 'Le nom est requis').max(80),
+  email: z.string().trim().email('Adresse e-mail invalide').max(160),
+  teamId: z.number().int().positive('Une équipe est requise.'),
+  timeZone: z.string().trim().min(2).max(64).default('Europe/Paris'),
+  initialPassword: passwordSchema,
+});
+
 export const createUserSchema = z.object({
   matricule: matriculeSchema,
   firstName: z.string().trim().min(1, 'Le prénom est requis').max(80),
@@ -197,4 +207,35 @@ export const manualBalanceAdjustmentSchema = z.object({
 export const approvalWorkflowConfigSchema = z.object({
   configKey: z.string().trim().min(1, 'La clé est requise').max(128),
   configValue: z.string().trim().min(1, 'La valeur est requise'),
+});
+
+export const importLegalHolidaysSchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100),
+  includeAlsaceMoselle: z.boolean().default(false),
+});
+
+export const companySettingsSchema = z.object({
+  companyName: z.string().trim().min(2, 'Le nom de la société est requis').max(160),
+  legalForm: z.string().trim().max(80).default(''),
+  siret: z.string().trim().max(32).default(''),
+  address: z.string().trim().max(400).default(''),
+  phone: z.string().trim().max(40).default(''),
+  contactEmail: z.string().trim().email('Adresse e-mail invalide').or(z.literal('')).default(''),
+  timeZone: z.string().trim().min(2).max(64).default('Europe/Paris'),
+  workingDays: z.array(z.number().int().min(0).max(6))
+    .min(1, 'Sélectionnez au moins un jour ouvré')
+    .max(7)
+    .refine((days) => new Set(days).size === days.length, 'Jours en doublon'),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format d’heure attendu : HH:MM'),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format d’heure attendu : HH:MM'),
+  dailyHours: z.coerce.number().min(0.5).max(12),
+  accrualRule: z.string().trim().max(400).default(''),
+  privacyContactEmail: z.string().trim().email('Adresse e-mail invalide').or(z.literal('')).default(''),
+  dpoName: z.string().trim().max(160).default(''),
+  customDomain: z.string().trim().max(160).default(''),
+  brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur hexadécimale attendue (#RRGGBB)').default('#DC2626'),
+  logoUrl: z.string().trim().max(512).default(''),
+}).refine((data) => data.startTime < data.endTime, {
+  message: 'L’heure de fin doit être postérieure à l’heure de début',
+  path: ['endTime'],
 });

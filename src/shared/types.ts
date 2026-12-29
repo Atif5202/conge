@@ -118,6 +118,7 @@ export interface BalanceSummary {
   organizationName: string | null;
   role: RoleCode;
   availableDays: number;
+  hireDate: string;
   updatedAtUtc: string;
 }
 
@@ -170,6 +171,28 @@ export interface AppConfigItem {
   lastAccrualPeriod: string | null;
   lockoutMaxAttempts: number;
   lockoutMinutes: number;
+}
+
+export interface CompanySettings {
+  organizationId: number;
+  companyName: string;
+  legalForm: string;
+  siret: string;
+  address: string;
+  phone: string;
+  contactEmail: string;
+  timeZone: string;
+  workingDays: number[];
+  startTime: string;
+  endTime: string;
+  dailyHours: number;
+  accrualRule: string;
+  privacyContactEmail: string;
+  dpoName: string;
+  customDomain: string;
+  brandColor: string;
+  logoUrl: string;
+  updatedAtUtc: string | null;
 }
 
 export interface CalendarAbsenceItem {

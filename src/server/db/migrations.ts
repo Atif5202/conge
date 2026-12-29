@@ -393,6 +393,39 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE sessions MODIFY expires_at_utc VARCHAR(64) NOT NULL;
     `,
   },
+  {
+    version: 13,
+    name: 'organization_company_settings',
+    sql: `
+      CREATE TABLE IF NOT EXISTS organization_settings (
+        organization_id INT UNSIGNED NOT NULL PRIMARY KEY,
+        company_name VARCHAR(160) NOT NULL,
+        legal_form VARCHAR(80) NOT NULL DEFAULT '',
+        siret VARCHAR(32) NOT NULL DEFAULT '',
+        address VARCHAR(400) NOT NULL DEFAULT '',
+        phone VARCHAR(40) NOT NULL DEFAULT '',
+        contact_email VARCHAR(160) NOT NULL DEFAULT '',
+        time_zone VARCHAR(64) NOT NULL DEFAULT 'Europe/Paris',
+        working_days VARCHAR(32) NOT NULL DEFAULT '[1,2,3,4,5]',
+        start_time VARCHAR(5) NOT NULL DEFAULT '09:00',
+        end_time VARCHAR(5) NOT NULL DEFAULT '17:00',
+        daily_hours DECIMAL(4,2) NOT NULL DEFAULT 7.00,
+        accrual_rule TEXT NOT NULL,
+        privacy_contact_email VARCHAR(160) NOT NULL DEFAULT '',
+        dpo_name VARCHAR(160) NOT NULL DEFAULT '',
+        custom_domain VARCHAR(160) NOT NULL DEFAULT '',
+        brand_color VARCHAR(7) NOT NULL DEFAULT '#DC2626',
+        logo_url VARCHAR(512) NOT NULL DEFAULT '',
+        updated_at_utc VARCHAR(64) NOT NULL,
+        updated_by_user_id INT UNSIGNED NULL,
+        FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+        FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `,
+    rollback: `
+      DROP TABLE IF EXISTS organization_settings;
+    `,
+  },
 ];
 
 /**

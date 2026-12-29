@@ -211,6 +211,7 @@ export const frMessages = {
     balancesTitle: 'Soldes des agents',
     requestsTitle: 'Historique complet des demandes',
     searchPlaceholder: 'Rechercher par matricule',
+    createAgentButton: 'Créer un agent',
   },
   admin: {
     title: 'Administration',

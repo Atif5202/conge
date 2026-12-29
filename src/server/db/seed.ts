@@ -85,7 +85,11 @@ export async function seedDatabase(
     const defaultOrg = await db
       .prepare("SELECT id FROM organizations WHERE code = 'DEFAULT'")
       .get();
-    if (!defaultOrg && (includeDemoData || existingUserCount > 0)) {
+    const tenantUserCountRow = await db
+      .prepare("SELECT COUNT(*) AS count FROM users WHERE role_id != (SELECT id FROM roles WHERE code = 'superadmin')")
+      .get();
+    const hasTenantUsers = Number(tenantUserCountRow?.count ?? 0) > 0;
+    if (!defaultOrg && (includeDemoData || hasTenantUsers)) {
       const orgResult = await db.prepare(
         'INSERT INTO organizations (name, code, slug, is_active, created_at_utc) VALUES (?, ?, ?, 1, ?)',
       ).run([

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { getPreferredTheme, setTheme, type ThemeMode } from '../../shared/theme';
 import { getMessages } from '../../shared/i18n';
@@ -16,8 +17,20 @@ export function LoginPage() {
   const [theme, setThemeMode] = useState<ThemeMode>(() => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : getPreferredTheme()));
 
   const [view, setView] = useState<AuthView>('login');
-  const [prefillMatricule, setPrefillMatricule] = useState('');
+  const [searchParams] = useSearchParams();
+  const [prefillMatricule, setPrefillMatricule] = useState(
+    () => searchParams.get('matricule') ?? '',
+  );
   const [statusInfo, setStatusInfo] = useState<string | null>(null);
+  const [companyLogo, setCompanyLogo] = useState<string | null>(
+    () => document.documentElement.dataset.companyLogo ?? null,
+  );
+
+  useEffect(() => {
+    const syncLogo = () => setCompanyLogo(document.documentElement.dataset.companyLogo ?? null);
+    window.addEventListener('company-branding-updated', syncLogo);
+    return () => window.removeEventListener('company-branding-updated', syncLogo);
+  }, []);
 
   const handleThemeToggle = () => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
@@ -39,7 +52,15 @@ export function LoginPage() {
       <div className="w-full max-w-4xl rounded-[28px] bg-dot-grid shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] border border-[var(--border-hairline)] overflow-hidden grid grid-cols-1 md:grid-cols-[0.88fr_1.12fr]">
         <div className="bg-[#141517] text-white p-8 flex flex-col justify-center gap-8">
           <div className="space-y-6">
-            <BrandMark width={28} height={24} />
+            {companyLogo ? (
+              <img
+                src={companyLogo}
+                alt="Logo de l’entreprise"
+                className="h-10 max-w-[180px] object-contain"
+              />
+            ) : (
+              <BrandMark width={28} height={24} />
+            )}
             <div className="space-y-2">
               <h1 className="text-2xl tracking-tight text-white">
                 <span className="font-normal">Gestion </span>
@@ -82,6 +103,11 @@ export function LoginPage() {
           )}
         </div>
       </div>
+      <nav className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[var(--text-secondary)]">
+        <Link to="/essai" className="hover:underline">Essai limité</Link>
+        <Link to="/confidentialite" className="hover:underline">Politique de confidentialité</Link>
+        <Link to="/mentions-legales" className="hover:underline">Mentions légales</Link>
+      </nav>
     </div>
   );
 }

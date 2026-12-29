@@ -77,6 +77,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <main className="flex-1 lg:min-h-0 lg:overflow-y-auto px-4 sm:px-8 pb-8 pt-2 w-full bg-[var(--bg-canvas)]">
             {children}
+            <footer className="mt-10 pt-4 border-t border-[var(--border-hairline)] flex flex-wrap gap-4 text-xs text-[var(--text-secondary)]">
+              <a href="/confidentialite" className="hover:underline">Confidentialité</a>
+              <a href="/mentions-legales" className="hover:underline">Mentions légales</a>
+              <a href="/essai" className="hover:underline">Essai limité</a>
+            </footer>
           </main>
         </div>
       </div>

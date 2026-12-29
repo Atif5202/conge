@@ -8,6 +8,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import type {
   AppConfigItem,
   ApprovalWorkflowConfigItem,
+  CompanySettings,
   AuditLogItem,
   HolidayItem,
   ManualBalanceAdjustmentItem,
@@ -92,6 +93,46 @@ export class AdminService {
       createdAtUtc: new Date().toISOString(),
     });
     return created;
+  }
+
+  async importLegalHolidays(
+    actor: UserProfile,
+    year: number,
+    includeAlsaceMoselle = false,
+  ): Promise<{ imported: number; skipped: number; items: HolidayItem[] }> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut importer les jours fériés.');
+    }
+    const { getFrenchLegalHolidays } = await import('../../shared/french-holidays');
+    const legal = getFrenchLegalHolidays(year, { includeAlsaceMoselle });
+    const existing = new Set(await this.adminRepo.listHolidayDates(actor.organizationId ?? undefined));
+    const nowUtc = new Date().toISOString();
+    let imported = 0;
+    let skipped = 0;
+    const created: HolidayItem[] = [];
+
+    for (const entry of legal) {
+      if (existing.has(entry.holidayDate)) {
+        skipped += 1;
+        continue;
+      }
+      created.push(await this.adminRepo.createHoliday(entry.holidayDate, entry.label, actor.organizationId));
+      imported += 1;
+    }
+
+    if (imported > 0) {
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        organizationId: actor.organizationId ?? null,
+        action: 'legal_holidays_imported',
+        targetType: 'holiday',
+        targetId: String(year),
+        details: `${imported} jour(s) férié(s) légal(aux) importé(s) pour ${year}${includeAlsaceMoselle ? ' (régime Alsace-Moselle)' : ''}.`,
+        createdAtUtc: nowUtc,
+      });
+    }
+    return { imported, skipped, items: created };
   }
 
   async deleteHoliday(actor: UserProfile, holidayId: number): Promise<void> {
@@ -193,6 +234,100 @@ export class AdminService {
       });
     });
     return this.adminRepo.listTeams(actor.organizationId ?? undefined);
+  }
+
+  async createUserByHr(
+    actor: UserProfile,
+    input: {
+      matricule: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      teamId: number | null;
+      timeZone: string;
+      initialPassword: string;
+    },
+  ): Promise<UserProfile> {
+    if (actor.role !== 'hr' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul le responsable RH peut créer des agents.');
+    }
+
+    if (input.teamId === null) {
+      throw new ValidationError('Un agent doit être associé à une équipe.');
+    }
+
+    const team = await this.adminRepo.findTeamById(input.teamId);
+    if (!team || team.organizationId !== actor.organizationId) {
+      throw new ValidationError('L\'équipe sélectionnée est introuvable dans votre établissement.');
+    }
+
+    if (!(await this.adminRepo.isTeamAssignableToAgent(input.teamId, actor.organizationId))) {
+      throw new ValidationError('L\'équipe doit être gérée par un manager ou un administrateur actif de votre établissement.');
+    }
+
+    if (await this.authRepo.findUserByMatricule(input.matricule)) {
+      throw new ConflictError('Ce matricule est déjà attribué.');
+    }
+
+    const nowUtc = new Date().toISOString();
+    const passwordHash = hashPassword(input.initialPassword);
+
+    const userId = await runInTransaction(this.db, async () => {
+      let newId: number;
+      try {
+        newId = await this.adminRepo.createUser({
+          matricule: input.matricule,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          email: input.email,
+          role: 'agent',
+          teamId: input.teamId,
+          organizationId: actor.organizationId,
+          timeZone: input.timeZone,
+          passwordHash,
+          createdAtUtc: nowUtc,
+        });
+      } catch (error) {
+        if (isDuplicateEntryError(error)) {
+          throw new ConflictError('Matricule ou adresse e-mail déjà utilisé.');
+        }
+        throw error;
+      }
+
+      await this.balanceRepo.setBalanceForUser(newId, 0, nowUtc);
+      await this.adminRepo.insertAuditLog({
+        actorUserId: actor.id,
+        actorMatricule: actor.matricule,
+        organizationId: actor.organizationId,
+        action: 'user_created_by_hr',
+        targetType: 'user',
+        targetId: String(newId),
+        details: `Création agent ${input.matricule} par le RH`,
+        createdAtUtc: nowUtc,
+      });
+
+      return newId;
+    });
+
+    const created = await this.authRepo.findUserById(userId);
+    if (!created) {
+      throw new Error('Created user could not be loaded.');
+    }
+    return {
+      id: created.id,
+      matricule: created.matricule,
+      firstName: created.firstName,
+      lastName: created.lastName,
+      email: created.email,
+      role: created.role,
+      teamId: created.teamId,
+      teamName: created.teamName,
+      organizationId: created.organizationId,
+      organizationName: created.organizationName,
+      timeZone: created.timeZone,
+      isActive: created.isActive,
+      createdAtUtc: created.createdAtUtc,
+    };
   }
 
   async listUsers(filter: { matricule?: string; organizationId?: number; page: number; pageSize: number }): Promise<PaginatedResult<UserProfile>> {
@@ -435,6 +570,112 @@ export class AdminService {
 
   async listAuditLogs(page: number, pageSize: number, organizationId?: number): Promise<PaginatedResult<AuditLogItem>> {
     return this.adminRepo.listAuditLogs(page, pageSize, organizationId);
+  }
+
+  async exportAuditLogsCsv(organizationId?: number): Promise<string> {
+    const rows = await this.db.prepare(`
+      SELECT a.id, a.actor_matricule, a.action, a.target_type, a.target_id, a.details, a.created_at_utc
+      FROM audit_logs a
+      ${organizationId !== undefined ? 'WHERE a.organization_id = ?' : ''}
+      ORDER BY a.id DESC
+    `).all(organizationId !== undefined ? [organizationId] : []);
+    const escape = (value: unknown): string => {
+      const text = value === null || value === undefined ? '' : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const header = ['ID', 'Matricule', 'Action', 'Cible', 'Identifiant cible', 'Détails', 'Date UTC'];
+    const lines = rows.map((row) => [
+      row.id, row.actor_matricule, row.action, row.target_type,
+      row.target_id, row.details, row.created_at_utc,
+    ].map(escape).join(';'));
+    return `\uFEFF${[header.map(escape).join(';'), ...lines].join('\r\n')}\r\n`;
+  }
+
+  async getCompanySettings(organizationId?: number): Promise<CompanySettings | null> {
+    if (!organizationId) {
+      return null;
+    }
+    const row = await this.db
+      .prepare('SELECT * FROM organization_settings WHERE organization_id = ?')
+      .get([organizationId]);
+    if (!row) {
+      return null;
+    }
+    let workingDays: number[] = [1, 2, 3, 4, 5];
+    try {
+      const parsed = JSON.parse(String(row.working_days));
+      if (Array.isArray(parsed)) {
+        workingDays = parsed.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+      }
+    } catch {
+      // Valeur par défaut conservée si le JSON est corrompu.
+    }
+    return {
+      organizationId: Number(row.organization_id),
+      companyName: String(row.company_name),
+      legalForm: String(row.legal_form ?? ''),
+      siret: String(row.siret ?? ''),
+      address: String(row.address ?? ''),
+      phone: String(row.phone ?? ''),
+      contactEmail: String(row.contact_email ?? ''),
+      timeZone: String(row.time_zone ?? 'Europe/Paris'),
+      workingDays,
+      startTime: String(row.start_time ?? '09:00'),
+      endTime: String(row.end_time ?? '17:00'),
+      dailyHours: Number(row.daily_hours ?? 7),
+      accrualRule: String(row.accrual_rule ?? ''),
+      privacyContactEmail: String(row.privacy_contact_email ?? ''),
+      dpoName: String(row.dpo_name ?? ''),
+      customDomain: String(row.custom_domain ?? ''),
+      brandColor: String(row.brand_color ?? '#DC2626'),
+      logoUrl: String(row.logo_url ?? ''),
+      updatedAtUtc: row.updated_at_utc ? String(row.updated_at_utc) : null,
+    };
+  }
+
+  async updateCompanySettings(
+    actor: UserProfile,
+    input: Omit<CompanySettings, 'organizationId' | 'updatedAtUtc'>,
+  ): Promise<CompanySettings> {
+    if (actor.role !== 'admin' || actor.organizationId === null) {
+      throw new ForbiddenError('Seul l’administrateur d’un établissement peut configurer la société.');
+    }
+    const nowUtc = new Date().toISOString();
+    const orgId = actor.organizationId;
+    await this.db.prepare(`
+      INSERT INTO organization_settings (
+        organization_id, company_name, legal_form, siret, address, phone, contact_email,
+        time_zone, working_days, start_time, end_time, daily_hours, accrual_rule,
+        privacy_contact_email, dpo_name, custom_domain, brand_color, logo_url,
+        updated_at_utc, updated_by_user_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        company_name = VALUES(company_name), legal_form = VALUES(legal_form), siret = VALUES(siret),
+        address = VALUES(address), phone = VALUES(phone), contact_email = VALUES(contact_email),
+        time_zone = VALUES(time_zone), working_days = VALUES(working_days),
+        start_time = VALUES(start_time), end_time = VALUES(end_time), daily_hours = VALUES(daily_hours),
+        accrual_rule = VALUES(accrual_rule), privacy_contact_email = VALUES(privacy_contact_email),
+        dpo_name = VALUES(dpo_name), custom_domain = VALUES(custom_domain),
+        brand_color = VALUES(brand_color), logo_url = VALUES(logo_url),
+        updated_at_utc = VALUES(updated_at_utc), updated_by_user_id = VALUES(updated_by_user_id)
+    `).run([
+      orgId, input.companyName, input.legalForm, input.siret, input.address, input.phone,
+      input.contactEmail, input.timeZone, JSON.stringify(input.workingDays),
+      input.startTime, input.endTime, input.dailyHours, input.accrualRule,
+      input.privacyContactEmail, input.dpoName, input.customDomain, input.brandColor,
+      input.logoUrl, nowUtc, actor.id,
+    ]);
+    await this.adminRepo.insertAuditLog({
+      actorUserId: actor.id,
+      actorMatricule: actor.matricule,
+      organizationId: orgId,
+      action: 'company_settings_updated',
+      targetType: 'organization_settings',
+      targetId: String(orgId),
+      details: `Paramètres de société mis à jour : ${input.companyName}, horaires ${input.startTime}-${input.endTime}, fuseau ${input.timeZone}.`,
+      createdAtUtc: nowUtc,
+    });
+    return (await this.getCompanySettings(orgId)) as CompanySettings;
   }
 
   async updateTeam(

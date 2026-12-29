@@ -147,5 +147,20 @@ jointes en production.
 | `npm run preview` | Prévisualisation du build Vite. |
 | `npm run lint` | Vérification TypeScript (`tsc --noEmit`). |
 | `npm test` | Exécution des tests Node via `tsx`. |
-| `npm run backup` | Écrit un dump SQL MySQL dans `DB_BACKUP_DIR` et conserve les 10 plus récents. |
+| `npm run backup` | Écrit un dump SQL MySQL dans `DB_BACKUP_DIR` et conserve les `DB_BACKUP_RETENTION` plus récents. |
+| `node scripts/conge.mjs <commande>` | Outil unique : `install`, `start`, `backup`, `restore`, `demo:seed`, `status`. |
+| `npm run demo:seed` | Charge le jeu de données fictives « Atelier Horizon SAS » (établissement `DEMO`). |
 | `npm run migrate:sqlite` | Importe une base SQLite existante vers la base MySQL configurée. |
+
+## Mise en vente et exploitation
+
+- [INSTALL.md](INSTALL.md) : procédure d’installation simple, MySQL, migrations, sauvegardes et dépannage.
+- [DEMO.md](DEMO.md) : scénario de démonstration vendeur en moins de 10 minutes et comptes fictifs.
+- [docs/commercial/](docs/commercial/) : présentation, brochure, fonctionnalités, tarifs, plan
+  d’installation, engagement de disponibilité/sauvegarde, CGU/contrat de maintenance et personnalisation.
+
+Fonctionnalités d’exploitation disponibles : sauvegarde SQL quotidienne automatique
+(`DB_BACKUP_ENABLED`, `DB_BACKUP_HOUR_UTC`, `DB_BACKUP_RETENTION`), paramètres de société et
+d’horaires (`/admin/entreprise`), import des jours fériés légaux français, journal d’audit
+consultable et exportable (`/admin/audit`), pages `/confidentialite`, `/mentions-legales` et
+`/essai` (accès aux comptes de démo uniquement si `DEMO_MODE=true`).

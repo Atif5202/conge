@@ -10,7 +10,9 @@ import { useAuth } from '../features/auth/AuthContext';
 import type { RoleCode } from '../shared/types';
 import { getDefaultPathForRole } from './navigation';
 import { LoginPage } from '../features/auth/LoginPage';
+import { TrialPage } from '../features/auth/TrialPage';
 import { PasswordResetForm } from '../features/auth/components/PasswordResetForm';
+import { LegalNoticePage, PrivacyPolicyPage } from '../features/legal/LegalPages';
 import { AppShell } from './AppShell';
 
 const MyLeaveRequestsPage = lazy(() =>
@@ -78,6 +80,16 @@ const AdminCalendarPage = lazy(() =>
     default: m.AdminCalendarPage,
   })),
 );
+const CompanySettingsPage = lazy(() =>
+  import('../features/admin/CompanySettingsPage').then((m) => ({
+    default: m.CompanySettingsPage,
+  })),
+);
+const AuditLogPage = lazy(() =>
+  import('../features/admin/AuditLogPage').then((m) => ({
+    default: m.AuditLogPage,
+  })),
+);
 
 const ProfilePage = lazy(() =>
   import('../features/auth/ProfilePage').then((m) => ({
@@ -143,21 +155,27 @@ export function AppRoutes() {
 
   return (
     <BrowserRouter>
-      {!user ? (
-        // Routes publiques (connexion, mot de passe oublié)
+      <Suspense fallback={<TabFallback />}>
         <Routes>
-          <Route path="/connexion" element={<LoginPage />} />
-          <Route
-            path="/mot-de-passe-oublie"
-            element={<PasswordResetRoute />}
-          />
-          <Route path="/" element={<Navigate to="/connexion" replace />} />
-          <Route path="*" element={<Navigate to="/connexion" replace />} />
+          {/* Pages publiques : accessibles connecté ou non */}
+          <Route path="/confidentialite" element={<PrivacyPolicyPage />} />
+          <Route path="/mentions-legales" element={<LegalNoticePage />} />
+          <Route path="/essai" element={<TrialPage />} />
+          {!user ? (
+            <>
+              <Route path="/connexion" element={<LoginPage />} />
+              <Route
+                path="/mot-de-passe-oublie"
+                element={<PasswordResetRoute />}
+              />
+              <Route path="/" element={<Navigate to="/connexion" replace />} />
+              <Route path="*" element={<Navigate to="/connexion" replace />} />
+            </>
+          ) : (
+            <Route path="*" element={<AppShellWithRoutes />} />
+          )}
         </Routes>
-      ) : (
-        // Routes de l'application (authentifié)
-        <AppShellWithRoutes />
-      )}
+      </Suspense>
     </BrowserRouter>
   );
 }
@@ -287,6 +305,22 @@ function AppShellWithRoutes() {
             element={
               <RequireRole allowedRoles={['admin']}>
                 <AdminCalendarPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/entreprise"
+            element={
+              <RequireRole allowedRoles={['admin']}>
+                <CompanySettingsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/audit"
+            element={
+              <RequireRole allowedRoles={['admin']}>
+                <AuditLogPage />
               </RequireRole>
             }
           />

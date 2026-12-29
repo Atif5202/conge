@@ -9,12 +9,16 @@ import type {
   PaginatedResult,
 } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
+import { Button } from '../../shared/ui/Button';
+import { ActionIcon } from '../../shared/ui/ActionIcon';
+import { Modal } from '../../shared/ui/Modal';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
 import { Select } from '../../shared/ui/Select';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import {
   buildMonthFilterOptions,
+  formatIsoDateLabel,
   formatUtcTimestampInTimeZone,
 } from '../../shared/working-days';
 import { LeaveRequestTable } from '../leave-requests/components/LeaveRequestTable';
@@ -33,6 +37,18 @@ export function HrOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Création d'agent par le RH
+  const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
+  const [createMatricule, setCreateMatricule] = useState<string>('');
+  const [createFirstName, setCreateFirstName] = useState<string>('');
+  const [createLastName, setCreateLastName] = useState<string>('');
+  const [createEmail, setCreateEmail] = useState<string>('');
+  const [createTeamId, setCreateTeamId] = useState<number | null>(null);
+  const [createTimeZone, setCreateTimeZone] = useState<string>('Europe/Paris');
+  const [createPassword, setCreatePassword] = useState<string>('');
+  const [createLoading, setCreateLoading] = useState<boolean>(false);
+  const [teams, setTeams] = useState<Array<{ id: number; name: string }>>([]);
 
   const monthOptions = useMemo(() => buildMonthFilterOptions(), []);
 
@@ -57,7 +73,7 @@ export function HrOverviewPage() {
         historyParams.set('month', month);
       }
 
-      const [balRes, reqRes, historyRes] = await Promise.all([
+      const [balRes, reqRes, historyRes, teamRes] = await Promise.all([
         apiRequest<PaginatedResult<BalanceSummary>>(`/hr/balances?${balParams.toString()}`, {
           signal: controller.signal,
         }),
@@ -68,10 +84,14 @@ export function HrOverviewPage() {
           `/hr/history?${historyParams.toString()}`,
           { signal: controller.signal },
         ),
+        apiRequest<{ items: Array<{ id: number; name: string }> }>('/hr/teams', {
+          signal: controller.signal,
+        }),
       ]);
       setBalances(balRes);
       setRequests(reqRes);
       setHistory(historyRes);
+      setTeams(teamRes.items);
     } catch (err) {
       if (isAbortError(err)) {
         return;
@@ -83,6 +103,50 @@ export function HrOverviewPage() {
       }
     }
   }, [debouncedMatricule, month, balPage, reqPage, historyPage, messages.app.unexpectedError]);
+
+  const handleCreateAgent = async () => {
+    if (!createMatricule.trim() || !createFirstName.trim() || !createLastName.trim() || !createEmail.trim() || !createPassword.trim()) {
+      setError('Veuillez remplir tous les champs obligatoires.');
+      return;
+    }
+    if (createTeamId === null) {
+      setError('Sélectionnez une équipe.');
+      return;
+    }
+    if (createPassword.length < 8) {
+      setError('Le mot de passe initial doit contenir au moins 8 caractères.');
+      return;
+    }
+    setError(null);
+    setCreateLoading(true);
+    try {
+      await apiRequest('/hr/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          matricule: createMatricule.trim(),
+          firstName: createFirstName.trim(),
+          lastName: createLastName.trim(),
+          email: createEmail.trim(),
+          teamId: createTeamId,
+          timeZone: createTimeZone,
+          initialPassword: createPassword,
+        }),
+      });
+      setCreateModalOpen(false);
+      setCreateMatricule('');
+      setCreateFirstName('');
+      setCreateLastName('');
+      setCreateEmail('');
+      setCreateTeamId(null);
+      setCreateTimeZone('Europe/Paris');
+      setCreatePassword('');
+      void loadData();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setCreateLoading(false);
+    }
+  };
 
   useEffect(() => {
     void loadData();
@@ -102,6 +166,13 @@ export function HrOverviewPage() {
       key: 'team',
       header: 'Équipe',
       render: (row) => <span className="text-[var(--text-secondary)]">{row.teamName ?? '—'}</span>,
+    },
+    {
+      key: 'hireDate',
+      header: 'Date d’embauche',
+      render: (row) => (
+        <span className="text-[var(--text-secondary)]">{row.hireDate ? formatIsoDateLabel(row.hireDate) : '—'}</span>
+      ),
     },
     {
       key: 'availableDays',
@@ -154,6 +225,17 @@ export function HrOverviewPage() {
     <div className="space-y-6">
       <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <h2 className="text-lg font-semibold text-[var(--text-primary)]">{messages.hr.title}</h2>
+        <div className="flex items-center gap-2">
+          <Button
+            icon={<ActionIcon name="add-user" />}
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setCreateModalOpen(true)}
+          >
+            {messages.hr.createAgentButton}
+          </Button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full md:w-auto">
           <Input
             label={messages.admin.searchLabel}
@@ -229,6 +311,53 @@ export function HrOverviewPage() {
           onPageChange={setHistoryPage}
         />
       </section>
+
+      {/* Création d'agents par le RH */}
+      <Modal
+        open={createModalOpen}
+        title="Créer un agent"
+        onClose={() => setCreateModalOpen(false)}
+      >
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleCreateAgent(); }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              <label htmlFor="hr-create-matricule" className="text-xs font-medium text-[var(--text-secondary)] block">Matricule</label>
+              <input id="hr-create-matricule" type="text" value={createMatricule} onChange={(e) => setCreateMatricule(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="hr-create-first-name" className="text-xs font-medium text-[var(--text-secondary)] block">Prénom</label>
+              <input id="hr-create-first-name" type="text" value={createFirstName} onChange={(e) => setCreateFirstName(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="hr-create-last-name" className="text-xs font-medium text-[var(--text-secondary)] block">Nom</label>
+              <input id="hr-create-last-name" type="text" value={createLastName} onChange={(e) => setCreateLastName(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+            <div className="space-y-1 lg:col-span-2">
+              <label htmlFor="hr-create-email" className="text-xs font-medium text-[var(--text-secondary)] block">E-mail</label>
+              <input id="hr-create-email" type="email" value={createEmail} onChange={(e) => setCreateEmail(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="hr-create-team" className="text-xs font-medium text-[var(--text-secondary)] block">Équipe</label>
+              <select id="hr-create-team" value={createTeamId ?? ''} onChange={(e) => setCreateTeamId(e.target.value ? Number(e.target.value) : null)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required>
+                <option value="">Sélectionnez une équipe</option>
+                {teams.map((t) => (<option key={t.id} value={String(t.id)}>{t.name}</option>))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="hr-create-timezone" className="text-xs font-medium text-[var(--text-secondary)] block">Fuseau horaire</label>
+              <input id="hr-create-timezone" type="text" value={createTimeZone} onChange={(e) => setCreateTimeZone(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+            <div className="space-y-1 lg:col-span-2">
+              <label htmlFor="hr-create-password" className="text-xs font-medium text-[var(--text-secondary)] block">Mot de passe initial</label>
+              <input id="hr-create-password" type="password" minLength={8} value={createPassword} onChange={(e) => setCreatePassword(e.target.value)} className="w-full min-h-[42px] rounded-lg border border-[var(--border-input-normal)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm" required />
+            </div>
+          </div>
+          <div className="pt-4 flex items-center justify-end gap-2">
+            <Button icon={<ActionIcon name="cancel" />} type="button" variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)} disabled={createLoading}>Annuler</Button>
+            <Button icon={<ActionIcon name="add-user" />} type="submit" variant="danger" size="sm" disabled={createLoading}>{createLoading ? 'Création…' : "Créer l'agent"}</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

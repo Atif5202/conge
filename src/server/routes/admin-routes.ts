@@ -1,11 +1,14 @@
 import { Router, type RequestHandler } from 'express';
 import {
   approvalWorkflowConfigSchema,
+  companySettingsSchema,
   createHolidaySchema,
   createEstablishmentSchema,
+  createHrUserSchema,
   createLeaveTypeSchema,
   createTeamSchema,
   createUserSchema,
+  importLegalHolidaysSchema,
   manualBalanceAdjustmentSchema,
   runAccrualSchema,
   updateConfigSchema,
@@ -27,10 +30,39 @@ import { parsePaginationParams } from './balance-routes';
 export function createHrRouter(
   balanceService: BalanceService,
   leaveRequestService: LeaveRequestService,
+  adminService: AdminService,
   requireAuth: RequestHandler,
 ): Router {
   const router = Router();
   const hrOrAdmin = requireRole('hr', 'admin');
+
+  /* ---------- Création d'agents par le RH ---------- */
+  router.post('/users', requireAuth, requireRole('hr'), async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const parsed = createHrUserSchema.parse(req.body);
+      const created = await adminService.createUserByHr(req.user!, {
+        matricule: parsed.matricule,
+        firstName: parsed.firstName,
+        lastName: parsed.lastName,
+        email: parsed.email,
+        teamId: parsed.teamId,
+        timeZone: parsed.timeZone,
+        initialPassword: parsed.initialPassword,
+      });
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /* ---------- Équipes gérées (pour l'affectation d'agents) ---------- */
+  router.get('/teams', requireAuth, hrOrAdmin, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json({ items: await adminService.listTeams(req.user!.organizationId ?? undefined) });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get('/balances', requireAuth, hrOrAdmin, async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -273,6 +305,20 @@ export function createAdminRouter(
     }
   });
 
+  router.post('/holidays/import-legal', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const parsed = importLegalHolidaysSchema.parse(req.body ?? {});
+      const result = await adminService.importLegalHolidays(
+        req.user!,
+        parsed.year,
+        parsed.includeAlsaceMoselle,
+      );
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.delete('/holidays/:id', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
       const holidayId = Number(req.params.id);
@@ -341,6 +387,35 @@ export function createAdminRouter(
     try {
       const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
       res.json(await adminService.listAuditLogs(page, pageSize, req.user!.organizationId ?? undefined));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/audit-logs/export', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const csv = await adminService.exportAuditLogsCsv(req.user!.organizationId ?? undefined);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="journal-audit.csv"');
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/company-settings', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json(await adminService.getCompanySettings(req.user!.organizationId ?? undefined));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.patch('/company-settings', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const parsed = companySettingsSchema.parse(req.body);
+      const updated = await adminService.updateCompanySettings(req.user!, parsed);
+      res.json(updated);
     } catch (error) {
       next(error);
     }

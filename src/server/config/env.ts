@@ -16,8 +16,15 @@ const envSchema = z.object({
   MYSQL_USER: z.string().trim().min(1).default('root'),
   MYSQL_PASSWORD: z.string().default(''),
   MYSQL_DATABASE: z.string().trim().min(1).regex(/^[A-Za-z0-9_]+$/).default('conge'),
+  MYSQL_TEST_DATABASE: z.string().trim().optional().default(''),
   MYSQL_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
   DB_BACKUP_DIR: z.string().trim().min(1).default('./data/backups'),
+  DB_BACKUP_ENABLED: z.string().optional().default('true'),
+  DB_BACKUP_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(3),
+  DB_BACKUP_RETENTION: z.coerce.number().int().min(1).max(365).default(30),
+  DEMO_MODE: z.string().optional().default('false'),
+  TRIAL_ENABLED: z.string().optional().default('true'),
+  TRIAL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   SESSION_SECRET: z.string().optional().default(''),
   SUPERADMIN_MATRICULE: z.string().trim().min(3).max(32).regex(/^[A-Za-z0-9-]+$/).default('SUPERADMIN'),
   SUPERADMIN_FIRST_NAME: z.string().trim().min(1).max(80).default('Super'),
@@ -44,6 +51,12 @@ export interface AppEnvConfig {
   corsOrigins: string[];
   database: MysqlConnectionConfig;
   dbBackupDir: string;
+  dbBackupEnabled: boolean;
+  dbBackupHourUtc: number;
+  dbBackupRetention: number;
+  demoMode: boolean;
+  trialEnabled: boolean;
+  trialDays: number;
   sessionSecret: string;
   initialSuperAdmin: {
     matricule: string;
@@ -79,6 +92,13 @@ function normalizeOrigin(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+function parseBooleanEnv(raw: string | undefined, fallback: boolean): boolean {
+  const normalized = (raw ?? '').trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+  if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
+  return fallback;
 }
 
 export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvConfig {
@@ -117,6 +137,12 @@ export function loadEnvConfig(rawEnv: NodeJS.ProcessEnv = process.env): AppEnvCo
       connectionLimit: parsed.MYSQL_CONNECTION_LIMIT,
     },
     dbBackupDir: parsed.DB_BACKUP_DIR,
+    dbBackupEnabled: parseBooleanEnv(parsed.DB_BACKUP_ENABLED, true),
+    dbBackupHourUtc: parsed.DB_BACKUP_HOUR_UTC,
+    dbBackupRetention: parsed.DB_BACKUP_RETENTION,
+    demoMode: parseBooleanEnv(parsed.DEMO_MODE, false),
+    trialEnabled: parseBooleanEnv(parsed.TRIAL_ENABLED, true),
+    trialDays: parsed.TRIAL_DAYS,
     sessionSecret,
     initialSuperAdmin: {
       matricule: parsed.SUPERADMIN_MATRICULE.toUpperCase(),

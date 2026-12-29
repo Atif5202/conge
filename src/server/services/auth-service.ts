@@ -92,6 +92,7 @@ export class AuthService {
         await this.adminRepo.insertAuditLog({
           actorUserId: user.id,
           actorMatricule: user.matricule,
+          organizationId: user.organizationId ?? null,
           action: 'account_locked',
           targetType: 'user',
           targetId: String(user.id),
@@ -121,6 +122,7 @@ export class AuthService {
     await this.adminRepo.insertAuditLog({
       actorUserId: user.id,
       actorMatricule: user.matricule,
+      organizationId: user.organizationId ?? null,
       action: 'login_success',
       targetType: 'session',
       targetId: String(user.id),
@@ -185,6 +187,7 @@ export class AuthService {
     await this.adminRepo.insertAuditLog({
       actorUserId: user.id,
       actorMatricule: user.matricule,
+      organizationId: user.organizationId ?? null,
       action: 'password_reset_requested',
       targetType: 'user',
       targetId: String(user.id),

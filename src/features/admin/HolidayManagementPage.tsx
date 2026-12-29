@@ -30,6 +30,9 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
   const [modalLoading, setModalLoading] = useState<boolean>(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
+  const [importYear, setImportYear] = useState<number>(new Date().getUTCFullYear());
+  const [includeAlsaceMoselle, setIncludeAlsaceMoselle] = useState<boolean>(false);
+  const [importLoading, setImportLoading] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -125,6 +128,30 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
     }
   };
 
+  const handleImportLegal = async () => {
+    setImportLoading(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const result = await apiRequest<{ imported: number; skipped: number }>(
+        '/admin/holidays/import-legal',
+        {
+          method: 'POST',
+          body: JSON.stringify({ year: importYear, includeAlsaceMoselle }),
+        },
+      );
+      setFeedback(
+        `${result.imported} jour(s) férié(s) légal(aux) importé(s) pour ${importYear} `
+        + `(${result.skipped} déjà présent(s)).`,
+      );
+      void loadHolidays();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : messages.app.unexpectedError);
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
   const columns: TableColumn<HolidayItem>[] = [
     {
       key: 'holidayDate',
@@ -189,6 +216,53 @@ export function HolidayManagementPage({}: HolidayManagementPageProps) {
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {feedback ? <Alert tone="success">{feedback}</Alert> : null}
+
+      <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            Jours fériés légaux français
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Importez automatiquement les 11 jours fériés légaux d’une année (dates calculées,
+            Pâques incluses). Les dates déjà enregistrées sont conservées.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <label htmlFor="legal-year" className="text-xs font-medium text-[var(--text-secondary)] block">
+              Année
+            </label>
+            <Input
+              id="legal-year"
+              label=" "
+              type="number"
+              min={2000}
+              max={2100}
+              value={String(importYear)}
+              onChange={(e) => setImportYear(Number(e.target.value))}
+              className="w-28"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] pb-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeAlsaceMoselle}
+              onChange={(e) => setIncludeAlsaceMoselle(e.target.checked)}
+            />
+            Régime Alsace-Moselle (Vendredi saint, 26 décembre)
+          </label>
+          <Button
+            type="button"
+            icon={null}
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleImportLegal()}
+            disabled={importLoading || importYear < 2000 || importYear > 2100}
+          >
+            {importLoading ? 'Import…' : 'Importer les jours fériés légaux'}
+          </Button>
+        </div>
+      </div>
 
       <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <DataTable

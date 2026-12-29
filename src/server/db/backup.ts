@@ -85,11 +85,10 @@ export async function createMysqlBackup(
   db: Database,
   backupDir: string,
   keepLatest = 10,
+  now: Date = new Date(),
 ): Promise<BackupResult> {
   const resolvedBackupDir = path.resolve(backupDir);
   fs.mkdirSync(resolvedBackupDir, { recursive: true });
-
-  const now = new Date();
   const stamp = [
     now.getUTCFullYear(),
     String(now.getUTCMonth() + 1).padStart(2, '0'),
@@ -122,13 +121,46 @@ export async function createMysqlBackup(
   return { backupFilePath, sizeBytes: stats.size };
 }
 
+/**
+ * Sauvegarde quotidienne automatique : au plus un dump par jour calendaire UTC,
+ * à partir de l'heure configurée (rattrapage si le serveur démarre plus tard).
+ */
+export async function runDailyBackup(
+  db: Database,
+  backupDir: string,
+  options: { retention?: number; hourUtc?: number; now?: Date } = {},
+): Promise<BackupResult | null> {
+  const now = options.now ?? new Date();
+  const hourUtc = options.hourUtc ?? 3;
+  const retention = options.retention ?? 30;
+  if (now.getUTCHours() < hourUtc) {
+    return null;
+  }
+
+  const dayStamp = [
+    now.getUTCFullYear(),
+    String(now.getUTCMonth() + 1).padStart(2, '0'),
+    String(now.getUTCDate()).padStart(2, '0'),
+  ].join('');
+  const resolvedDir = path.resolve(backupDir);
+  if (fs.existsSync(resolvedDir)) {
+    const todayExists = fs
+      .readdirSync(resolvedDir)
+      .some((name) => name.startsWith(`leave-management-${dayStamp}-`));
+    if (todayExists) {
+      return null;
+    }
+  }
+  return createMysqlBackup(db, resolvedDir, retention, now);
+}
+
 const isDirectExecution =
   typeof process.argv[1] === 'string' && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectExecution) {
   const config = loadEnvConfig();
   const db = openDatabase(config.database);
-  createMysqlBackup(db, config.dbBackupDir)
+  createMysqlBackup(db, config.dbBackupDir, config.dbBackupRetention)
     .then((result) => {
       logInfo('mysql_backup_created', {
         backupFilePath: result.backupFilePath,

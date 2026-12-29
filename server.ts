@@ -7,6 +7,7 @@ import { createApiApp } from './src/server/app';
 import { loadEnvConfig } from './src/server/config/env';
 import { openDatabase, type Database } from './src/server/db/connection';
 import { runMigrations } from './src/server/db/migrations';
+import { runDailyBackup } from './src/server/db/backup';
 import { seedDatabase } from './src/server/db/seed';
 import { logError, logInfo, logWarn } from './src/server/shared/logger';
 
@@ -95,6 +96,18 @@ async function startServer() {
         await authService.purgeExpiredTokens();
         await balanceService.runMonthlyAccrual(getCurrentYearMonthUtc());
         await notificationService.processQueue({ includeRetryableFailed: true });
+        if (config.dbBackupEnabled && db) {
+          const backup = await runDailyBackup(db, config.dbBackupDir, {
+            retention: config.dbBackupRetention,
+            hourUtc: config.dbBackupHourUtc,
+          });
+          if (backup) {
+            logInfo('daily_backup_created', {
+              backupFilePath: backup.backupFilePath,
+              sizeBytes: backup.sizeBytes,
+            });
+          }
+        }
       } catch (error) {
         logError('scheduler_tick_failed', {
           message: error instanceof Error ? error.message : String(error),

@@ -631,6 +631,7 @@ export class LeaveRequestService {
       await this.adminRepo.insertAuditLog({
         actorUserId: manager.id,
         actorMatricule: manager.matricule,
+        organizationId: manager.organizationId ?? null,
         action: decision === 'approve' ? 'leave_request_approved' : 'leave_request_rejected',
         targetType: 'leave_request',
         targetId: String(existing.id),

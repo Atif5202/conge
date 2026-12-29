@@ -162,6 +162,46 @@ export function createApiApp(
     res.json(buildOpenApiSpec());
   });
 
+  // Informations publiques de l'entreprise (mentions légales, confidentialité, personnalisation).
+  app.get('/api/public/company-settings', async (_req, res, next) => {
+    try {
+      const rows = await dbForServices.prepare(`
+        SELECT s.company_name, s.legal_form, s.siret, s.address, s.phone, s.contact_email,
+               s.privacy_contact_email, s.dpo_name, s.custom_domain, s.brand_color, s.logo_url,
+               o.name AS organization_name
+        FROM organization_settings s
+        JOIN organizations o ON o.id = s.organization_id
+        WHERE o.is_active = 1
+        ORDER BY s.organization_id ASC
+        LIMIT 1
+      `).get();
+      res.json({
+        companyName: rows ? String(rows.company_name) : 'Gestion des Congés',
+        legalForm: rows ? String(rows.legal_form ?? '') : '',
+        siret: rows ? String(rows.siret ?? '') : '',
+        address: rows ? String(rows.address ?? '') : '',
+        phone: rows ? String(rows.phone ?? '') : '',
+        contactEmail: rows ? String(rows.contact_email ?? '') : '',
+        privacyContactEmail: rows ? String(rows.privacy_contact_email ?? '') : '',
+        dpoName: rows ? String(rows.dpo_name ?? '') : '',
+        customDomain: rows ? String(rows.custom_domain ?? '') : '',
+        brandColor: rows ? String(rows.brand_color ?? '#DC2626') : '#DC2626',
+        logoUrl: rows ? String(rows.logo_url ?? '') : '',
+        organizationName: rows ? String(rows.organization_name ?? '') : '',
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/public/config', (_req, res) => {
+    res.json({
+      demoMode: config.demoMode,
+      trialEnabled: config.trialEnabled,
+      trialDays: config.trialDays,
+    });
+  });
+
   // Protection CSRF sur toutes les routes API mutatives.
   app.use('/api', createCsrfMiddleware());
 
@@ -237,7 +277,7 @@ export function createApiApp(
   app.use('/api/leave-requests', createLeaveRequestRouter(leaveRequestService, requireAuth));
   app.use('/api/approvals', createApprovalRouter(leaveRequestService, balanceService, requireAuth));
   app.use('/api/calendar', createCalendarRouter(calendarService, requireAuth));
-  app.use('/api/hr', createHrRouter(balanceService, leaveRequestService, requireAuth));
+  app.use('/api/hr', createHrRouter(balanceService, leaveRequestService, adminService, requireAuth));
   app.use(
     '/api/admin',
     createAdminRouter(

@@ -1,8 +1,8 @@
-import { Calendar, CheckSquare, FileText, History, LayoutDashboard, Shield, Users, type LucideIcon } from 'lucide-react';
+import { Building2, Calendar, CheckSquare, FileText, History, LayoutDashboard, ScrollText, Shield, Users, type LucideIcon } from 'lucide-react';
 import { getMessages } from '../shared/i18n';
 import type { RoleCode } from '../shared/types';
 
-export type NavTab = 'my-space' | 'my-requests' | 'calendar' | 'manager-dashboard' | 'approvals' | 'hr' | 'admin' | 'super-admin' | 'admin-users' | 'admin-leave-types' | 'admin-teams' | 'admin-calendar' | 'admin-dashboard';
+export type NavTab = 'my-space' | 'my-requests' | 'calendar' | 'manager-dashboard' | 'approvals' | 'hr' | 'admin' | 'super-admin' | 'admin-users' | 'admin-leave-types' | 'admin-teams' | 'admin-calendar' | 'admin-company' | 'admin-audit' | 'admin-dashboard';
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   'my-space': '/espace-personnel',
@@ -16,6 +16,8 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-leave-types': '/admin/leave-types',
   'admin-teams': '/admin/teams',
   'admin-calendar': '/admin/calendrier',
+  'admin-company': '/admin/entreprise',
+  'admin-audit': '/admin/audit',
   'admin-dashboard': '/admin',
   'super-admin': '/super-admin',
 };
@@ -61,6 +63,8 @@ export function getVisibleNavItems(role: RoleCode): NavItemConfig[] {
     { id: 'admin-leave-types', label: messages.nav.adminLeaveTypes, icon: FileText, visible: isAdmin },
     { id: 'admin-teams', label: messages.nav.adminTeams, icon: Users, visible: isAdmin },
     { id: 'admin-calendar', label: messages.nav.adminCalendar, icon: Calendar, visible: isAdmin },
+    { id: 'admin-company', label: 'Société & horaires', icon: Building2, visible: isAdmin },
+    { id: 'admin-audit', label: 'Journal d’audit', icon: ScrollText, visible: isAdmin },
 
     { id: 'super-admin', label: messages.nav.superAdmin, icon: Shield, visible: isSuperAdmin },
   ];
