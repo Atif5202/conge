@@ -185,7 +185,7 @@ export function createApiApp(
         privacyContactEmail: rows ? String(rows.privacy_contact_email ?? '') : '',
         dpoName: rows ? String(rows.dpo_name ?? '') : '',
         customDomain: rows ? String(rows.custom_domain ?? '') : '',
-        brandColor: rows ? String(rows.brand_color ?? '#DC2626') : '#DC2626',
+        brandColor: rows ? String(rows.brand_color ?? '#141517') : '#141517',
         logoUrl: rows ? String(rows.logo_url ?? '') : '',
         organizationName: rows ? String(rows.organization_name ?? '') : '',
       });

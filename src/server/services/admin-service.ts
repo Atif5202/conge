@@ -627,7 +627,7 @@ export class AdminService {
       privacyContactEmail: String(row.privacy_contact_email ?? ''),
       dpoName: String(row.dpo_name ?? ''),
       customDomain: String(row.custom_domain ?? ''),
-      brandColor: String(row.brand_color ?? '#DC2626'),
+      brandColor: String(row.brand_color ?? '#141517'),
       logoUrl: String(row.logo_url ?? ''),
       updatedAtUtc: row.updated_at_utc ? String(row.updated_at_utc) : null,
     };

@@ -29,8 +29,9 @@
   --text-secondary: #374151;
   --text-muted: #4b5563;
   --text-label: #344054;
-  --accent-primary: #141517;
-  --accent-primary-hover: #27292d;
+  --brand-color: #141517;
+  --accent-primary: var(--brand-color);
+  --accent-primary-hover: color-mix(in srgb, var(--brand-color) 85%, #000000);
   --accent-soft: #eef0fd;
   --status-success: #15803d;
   --status-success-bg: #eefbf3;
@@ -79,8 +80,8 @@
   --text-secondary: #d1d5db;
   --text-muted: #a8b0ba;
   --text-label: #d7dce2;
-  --accent-primary: #f3f4f6;
-  --accent-primary-hover: #ffffff;
+  --accent-primary: color-mix(in srgb, var(--brand-color) 26%, #ffffff);
+  --accent-primary-hover: color-mix(in srgb, var(--brand-color) 18%, #ffffff);
   --accent-soft: #23283a;
   --status-success: #4ade80;
   --status-success-bg: #16261d;

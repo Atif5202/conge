@@ -414,7 +414,7 @@ const MIGRATIONS: Migration[] = [
         privacy_contact_email VARCHAR(160) NOT NULL DEFAULT '',
         dpo_name VARCHAR(160) NOT NULL DEFAULT '',
         custom_domain VARCHAR(160) NOT NULL DEFAULT '',
-        brand_color VARCHAR(7) NOT NULL DEFAULT '#DC2626',
+        brand_color VARCHAR(7) NOT NULL DEFAULT '#141517',
         logo_url VARCHAR(512) NOT NULL DEFAULT '',
         updated_at_utc VARCHAR(64) NOT NULL,
         updated_by_user_id INT UNSIGNED NULL,

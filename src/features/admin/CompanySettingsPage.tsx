@@ -33,7 +33,7 @@ const EMPTY_SETTINGS: Omit<CompanySettings, 'organizationId' | 'updatedAtUtc'> =
   privacyContactEmail: '',
   dpoName: '',
   customDomain: '',
-  brandColor: '#DC2626',
+  brandColor: '#141517',
   logoUrl: '',
 };
 

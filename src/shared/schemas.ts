@@ -233,7 +233,7 @@ export const companySettingsSchema = z.object({
   privacyContactEmail: z.string().trim().email('Adresse e-mail invalide').or(z.literal('')).default(''),
   dpoName: z.string().trim().max(160).default(''),
   customDomain: z.string().trim().max(160).default(''),
-  brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur hexadécimale attendue (#RRGGBB)').default('#DC2626'),
+  brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur hexadécimale attendue (#RRGGBB)').default('#141517'),
   logoUrl: z.string().trim().max(512).default(''),
 }).refine((data) => data.startTime < data.endTime, {
   message: 'L’heure de fin doit être postérieure à l’heure de début',

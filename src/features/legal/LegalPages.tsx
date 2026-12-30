@@ -27,7 +27,7 @@ const DEFAULT_COMPANY: PublicCompanyInfo = {
   privacyContactEmail: '',
   dpoName: '',
   customDomain: '',
-  brandColor: '#DC2626',
+  brandColor: '#141517',
   logoUrl: '',
   organizationName: '',
 };

@@ -13,13 +13,9 @@ function useCompanyBranding(): void {
         if (!active || !info) return;
         const color = info.brandColor;
         if (color && /^#[0-9A-Fa-f]{6}$/.test(color)) {
-          document.documentElement.style.setProperty('--accent-primary', color);
-          const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-          const hover = rgb.map((v) => Math.max(0, Math.round(v * 0.85)));
-          document.documentElement.style.setProperty(
-            '--accent-primary-hover',
-            `#${hover.map((v) => v.toString(16).padStart(2, '0')).join('')}`,
-          );
+          // On ne fixe que la couleur de marque : le thème clair/sombre garde la main
+          // sur --accent-primary pour préserver le contraste des boutons et badges.
+          document.documentElement.style.setProperty('--brand-color', color);
         }
         if (info.companyName) {
           document.title = `${info.companyName} — Gestion des Congés`;
