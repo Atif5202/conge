@@ -385,8 +385,8 @@ export function createAdminRouter(
 
   router.get('/audit-logs', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
-      const { page, pageSize } = parsePaginationParams(req.query as Record<string, unknown>);
-      res.json(await adminService.listAuditLogs(page, pageSize, req.user!.organizationId ?? undefined));
+      const { page, pageSize, matricule } = parsePaginationParams(req.query as Record<string, unknown>);
+      res.json(await adminService.listAuditLogs(page, pageSize, req.user!.organizationId ?? undefined, matricule));
     } catch (error) {
       next(error);
     }
@@ -394,7 +394,8 @@ export function createAdminRouter(
 
   router.get('/audit-logs/export', requireAuth, adminOnly, async (req: AuthenticatedRequest, res, next) => {
     try {
-      const csv = await adminService.exportAuditLogsCsv(req.user!.organizationId ?? undefined);
+      const { matricule } = parsePaginationParams(req.query as Record<string, unknown>);
+      const csv = await adminService.exportAuditLogsCsv(req.user!.organizationId ?? undefined, matricule);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="journal-audit.csv"');
       res.send(csv);

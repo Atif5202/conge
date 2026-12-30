@@ -1,19 +1,59 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, ApiRequestError, getAuthToken, isAbortError } from '../../shared/api/http-client';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { getMessages } from '../../shared/i18n';
 import type { AuditLogItem, PaginatedResult } from '../../shared/types';
 import { Alert } from '../../shared/ui/Alert';
 import { Button } from '../../shared/ui/Button';
 import { DataTable, type TableColumn } from '../../shared/ui/DataTable';
 import { Input } from '../../shared/ui/Input';
+import { formatUtcTimestampInTimeZone } from '../../shared/working-days';
+import { useAuth } from '../auth/AuthContext';
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  login_success: 'Connexion réussie',
+  account_locked: 'Compte verrouillé',
+  password_reset_requested: 'Demande de réinitialisation',
+  password_reset_confirmed: 'Mot de passe réinitialisé',
+  password_changed: 'Mot de passe modifié',
+  user_created: 'Utilisateur créé',
+  user_created_by_hr: 'Agent créé par RH',
+  user_updated: 'Utilisateur modifié',
+  user_password_reset: 'Mot de passe réinitialisé (admin)',
+  team_created: 'Équipe créée',
+  team_updated: 'Équipe modifiée',
+  team_members_updated: 'Membres d’équipe modifiés',
+  team_deleted: 'Équipe supprimée',
+  holiday_created: 'Jour férié ajouté',
+  holiday_updated: 'Jour férié modifié',
+  holiday_deleted: 'Jour férié supprimé',
+  legal_holidays_imported: 'Jours fériés importés',
+  config_monthly_accrual_updated: 'Acquisition mensuelle modifiée',
+  company_settings_updated: 'Paramètres société modifiés',
+  approval_workflow_config_updated: 'Workflow de validation modifié',
+  establishment_created: 'Établissement créé',
+  monthly_accrual_run: 'Crédit mensuel exécuté',
+  manual_balance_adjustment: 'Ajustement manuel de solde',
+  leave_request_created: 'Demande créée',
+  leave_request_updated: 'Demande modifiée',
+  leave_request_cancelled: 'Demande annulée',
+  leave_request_approved: 'Demande validée',
+  leave_request_rejected: 'Demande refusée',
+};
+
+function formatAuditAction(action: string): string {
+  return AUDIT_ACTION_LABELS[action] ?? action.replace(/_/g, ' ');
+}
 
 export function AuditLogPage() {
   const messages = getMessages('fr');
+  const { user } = useAuth();
   const [data, setData] = useState<PaginatedResult<AuditLogItem>>({
     items: [], total: 0, page: 1, pageSize: 25, totalPages: 1,
   });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +62,7 @@ export function AuditLogPage() {
     setError(null);
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: '25' });
-      if (search.trim()) params.set('matricule', search.trim());
+      if (debouncedSearch.trim()) params.set('matricule', debouncedSearch.trim());
       setData(await apiRequest<PaginatedResult<AuditLogItem>>(`/admin/audit-logs?${params.toString()}`));
     } catch (err) {
       if (!isAbortError(err)) {
@@ -31,7 +71,7 @@ export function AuditLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, debouncedSearch, messages.app.unexpectedError]);
 
   useEffect(() => {
     void load();
@@ -40,27 +80,42 @@ export function AuditLogPage() {
   const columns: TableColumn<AuditLogItem>[] = [
     {
       key: 'createdAtUtc',
-      header: 'Date (UTC)',
-      render: (row) => <span className="font-mono-tabular text-xs">{row.createdAtUtc}</span>,
+      header: 'Date',
+      render: (row) => (
+        <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+          {formatUtcTimestampInTimeZone(row.createdAtUtc, user?.timeZone ?? 'Europe/Paris')}
+        </span>
+      ),
     },
     {
       key: 'actorMatricule',
       header: 'Acteur',
       render: (row) => <span className="font-medium">{row.actorMatricule || 'Système'}</span>,
     },
-    { key: 'action', header: 'Action', render: (row) => <code className="text-xs">{row.action}</code> },
+    {
+      key: 'action',
+      header: 'Action',
+      render: (row) => (
+        <span className="inline-flex items-center rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
+          {formatAuditAction(row.action)}
+        </span>
+      ),
+    },
     {
       key: 'target',
       header: 'Cible',
       render: (row) => <span className="text-xs">{row.targetType} #{row.targetId}</span>,
     },
-    { key: 'details', header: 'Détails', render: (row) => <span className="text-xs">{row.details}</span> },
+    { key: 'details', header: 'Détails', noWrap: false, render: (row) => <span className="text-xs">{row.details}</span> },
   ];
 
   const exportCsv = async () => {
     setError(null);
     try {
-      const res = await fetch('/api/admin/audit-logs/export', {
+      const params = new URLSearchParams();
+      if (debouncedSearch.trim()) params.set('matricule', debouncedSearch.trim());
+      const query = params.toString();
+      const res = await fetch(`/api/admin/audit-logs/export${query ? `?${query}` : ''}`, {
         headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
       });
       if (!res.ok) {

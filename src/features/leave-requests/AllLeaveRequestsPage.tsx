@@ -291,7 +291,6 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
           setStartDateFilter('');
           setEndDateFilter('');
           setPage(1);
-          void loadRequests();
         }}
       />
 
@@ -300,6 +299,7 @@ export function AllLeaveRequestsPage({}: AllLeaveRequestsPageProps) {
         rows={requests?.items ?? []}
         role="agent"
         loading={loading}
+        emptyMessage={messages.leaveRequests.myRequestsEmpty}
         page={requests?.page ?? 1}
         totalPages={requests?.totalPages ?? 1}
         total={requests?.total ?? 0}

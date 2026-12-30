@@ -18,7 +18,11 @@ function useCompanyBranding(): void {
           document.documentElement.style.setProperty('--brand-color', color);
         }
         if (info.companyName) {
-          document.title = `${info.companyName} — Gestion des Congés`;
+          const trimmedName = info.companyName.trim();
+          document.title =
+            trimmedName.toLowerCase() === 'gestion des congés'
+              ? trimmedName
+              : `${trimmedName} — Gestion des Congés`;
         }
         if (info.logoUrl && /^https?:\/\//.test(info.logoUrl)) {
           document.documentElement.dataset.companyLogo = info.logoUrl;

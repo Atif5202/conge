@@ -103,7 +103,7 @@ export function AdminCalendarPage({}: AdminCalendarPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-            Calendrier des cong\u00e9s - Administration
+            Calendrier des congés - Administration
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
             Vue globale des absences par jour, avec matricule et statut.
@@ -124,10 +124,12 @@ export function AdminCalendarPage({}: AdminCalendarPageProps) {
       <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
         <span>{messages.calendar.legendWorking}</span>
         <span aria-hidden="true">·</span>
+        <span>{messages.calendar.legendWeekendOrHoliday}</span>
+        <span aria-hidden="true">·</span>
         {(['pending', 'approved', 'rejected', 'cancelled'] as const).map((status) => (
-          <span key={status} className="flex items-center gap-1">
-            <span className={`h-2.5 w-2.5 rounded ${statusColor[status]}`} />
-            {status}
+          <span key={status} className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded border ${statusColor[status]}`} />
+            {messages.statuses[status]}
           </span>
         ))}
       </div>
@@ -135,7 +137,7 @@ export function AdminCalendarPage({}: AdminCalendarPageProps) {
       <div className="rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
         {loading ? (
           <p className="py-12 text-center text-sm text-[var(--text-secondary)]">
-            Chargement\u2026
+            Chargement…
           </p>
         ) : (
           <div className="grid grid-cols-7 gap-1">
@@ -215,11 +217,11 @@ export function AdminCalendarPage({}: AdminCalendarPageProps) {
                     <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
                       {abs.matricule}
                     </span>
-                    <span className="text-[var(--text-secondary)]">\u00b7 {abs.agentName}</span>
+                    <span className="text-[var(--text-secondary)]"> · {abs.agentName}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-medium px-2 py-0.5 rounded ${statusColor[abs.status]}`}>
-                      {abs.status}
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded border ${statusColor[abs.status]}`}>
+                      {messages.statuses[abs.status]}
                     </span>
                     <span className="text-xs text-[var(--text-secondary)]">{abs.leaveTypeLabel}</span>
                   </div>

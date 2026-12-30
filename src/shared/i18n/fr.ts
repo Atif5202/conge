@@ -127,7 +127,7 @@ export const frMessages = {
     reasonPlaceholder: 'Précisez le motif de votre absence',
     attachmentsLabel: 'Documents justificatifs (facultatif)',
     uploadAttachments: 'Importer un ou plusieurs fichiers PDF',
-    uploadAttachmentsHint: 'PDF uniquement (10 Mo maximum par fichier)',
+    uploadAttachmentsHint: 'Format PDF uniquement (10 Mo maximum par fichier)',
     returnDateLabel: 'Reprise du travail',
     estimatedDaysLabel: 'Jours ouvrés décomptés',
     insufficientBalanceError: 'Solde insuffisant : il vous reste {available} jour(s) pour {requested} jour(s) demandé(s).',
@@ -207,7 +207,7 @@ export const frMessages = {
     legendFree: 'Disponible',
   },
   hr: {
-    title: 'Consultation Ressources Humaines (lecture seule)',
+    title: 'Ressources Humaines',
     balancesTitle: 'Soldes des agents',
     requestsTitle: 'Historique complet des demandes',
     searchPlaceholder: 'Rechercher par matricule',

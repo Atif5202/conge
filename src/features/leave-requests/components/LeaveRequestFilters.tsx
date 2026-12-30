@@ -33,7 +33,6 @@ export function LeaveRequestFilters({
 
   const statusOptions = useMemo(
     () => [
-      { value: '', label: 'Tous les statuts' },
       { value: 'pending', label: messages.statuses.pending },
       { value: 'approved', label: messages.statuses.approved },
       { value: 'rejected', label: messages.statuses.rejected },

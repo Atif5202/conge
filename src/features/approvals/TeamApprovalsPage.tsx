@@ -308,6 +308,7 @@ export function TeamApprovalsPage() {
             rows={balances?.items ?? []}
             rowKey={(row) => row.userId}
             loading={loading}
+            minWidthClass="min-w-[460px]"
             page={balances?.page ?? 1}
             totalPages={balances?.totalPages ?? 1}
             total={balances?.total ?? 0}

@@ -1,6 +1,6 @@
 import type { Database } from '../db/connection';
 import type { AppEnvConfig } from '../config/env';
-import { runInTransaction } from '../db/connection';
+import { escapeLikePattern, runInTransaction } from '../db/connection';
 import { AdminRepository } from '../repositories/admin-repository';
 import { AuthRepository } from '../repositories/auth-repository';
 import { BalanceRepository } from '../repositories/balance-repository';
@@ -568,17 +568,33 @@ export class AdminService {
     };
   }
 
-  async listAuditLogs(page: number, pageSize: number, organizationId?: number): Promise<PaginatedResult<AuditLogItem>> {
-    return this.adminRepo.listAuditLogs(page, pageSize, organizationId);
+  async listAuditLogs(
+    page: number,
+    pageSize: number,
+    organizationId?: number,
+    matricule?: string,
+  ): Promise<PaginatedResult<AuditLogItem>> {
+    return this.adminRepo.listAuditLogs(page, pageSize, organizationId, matricule);
   }
 
-  async exportAuditLogsCsv(organizationId?: number): Promise<string> {
+  async exportAuditLogsCsv(organizationId?: number, matricule?: string): Promise<string> {
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+    if (organizationId !== undefined) {
+      conditions.push('a.organization_id = ?');
+      params.push(organizationId);
+    }
+    if (matricule && matricule.trim().length > 0) {
+      conditions.push("UPPER(COALESCE(a.actor_matricule, '')) LIKE ? ESCAPE '\\\\'");
+      params.push(`%${escapeLikePattern(matricule.trim().toUpperCase())}%`);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = await this.db.prepare(`
       SELECT a.id, a.actor_matricule, a.action, a.target_type, a.target_id, a.details, a.created_at_utc
       FROM audit_logs a
-      ${organizationId !== undefined ? 'WHERE a.organization_id = ?' : ''}
+      ${where}
       ORDER BY a.id DESC
-    `).all(organizationId !== undefined ? [organizationId] : []);
+    `).all(params);
     const escape = (value: unknown): string => {
       const text = value === null || value === undefined ? '' : String(value);
       return `"${text.replace(/"/g, '""')}"`;

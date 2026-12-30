@@ -620,12 +620,21 @@ export class AdminRepository {
       ]);
   }
 
-  async listAuditLogs(page: number, pageSize: number, organizationId?: number): Promise<PaginatedResult<AuditLogItem>> {
+  async listAuditLogs(
+    page: number,
+    pageSize: number,
+    organizationId?: number,
+    matricule?: string,
+  ): Promise<PaginatedResult<AuditLogItem>> {
     const conditions: string[] = [];
     const params: Array<string | number> = [];
     if (organizationId !== undefined) {
       conditions.push('organization_id = ?');
       params.push(organizationId);
+    }
+    if (matricule && matricule.trim().length > 0) {
+      conditions.push("UPPER(COALESCE(actor_matricule, '')) LIKE ? ESCAPE '\\\\'");
+      params.push(`%${escapeLikePattern(matricule.trim().toUpperCase())}%`);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const totalRow = (await this.db.prepare(`SELECT COUNT(*) AS count FROM audit_logs ${where}`).get(params)) as { count: number };

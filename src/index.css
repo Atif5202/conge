@@ -195,7 +195,8 @@ body,
     padding-bottom: 0.75rem;
   }
 
-  .app-top-header h1 {
+  .app-top-header h1,
+  .app-top-header-title {
     max-width: 9rem;
   }
 
@@ -271,11 +272,9 @@ body,
 }
 
 @media (max-width: 380px) {
-  .app-top-header h1 {
+  .app-top-header h1,
+  .app-top-header-title {
     max-width: 6.5rem;
-  }
-
-  .app-top-header h1 {
     font-size: 1rem;
   }
 

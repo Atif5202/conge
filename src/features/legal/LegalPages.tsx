@@ -83,7 +83,7 @@ export function PrivacyPolicyPage() {
         {company.companyName}{company.legalForm ? ` (${company.legalForm})` : ''}
         {company.siret ? `, SIRET ${company.siret}` : ''}
         {company.address ? `, ${company.address}` : ''}.
-        {company.dpoName ? ` Responsable de la protection des données : ${company.dpoName}.` : ''}
+        {company.dpoName ? ` Responsable de la protection des données : ${company.dpoName}.` : ''}{' '}
         Contact : {contact}.
       </p>
       <h2 className="text-base font-semibold text-[var(--text-primary)]">2. Données collectées et finalités</h2>
@@ -147,7 +147,7 @@ export function LegalNoticePage() {
       </p>
       <h2 className="text-base font-semibold text-[var(--text-primary)]">Données personnelles</h2>
       <p>
-        Consultez notre <Link to="/confidentialite" className="underline">politique de confidentialité</Link>
+        Consultez notre <Link to="/confidentialite" className="underline">politique de confidentialité</Link>{' '}
         pour connaître les modalités de traitement de vos données.
       </p>
     </LegalLayout>

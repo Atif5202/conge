@@ -1,9 +1,27 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
-import { getVisibleNavItems, type NavTab } from './navigation';
+import { getDefaultPathForRole, getVisibleNavItems, type NavTab } from './navigation';
 import { SidebarRail } from './SidebarRail';
 import { TopHeader } from './TopHeader';
+
+const PATH_TO_TAB: Record<string, NavTab> = {
+  '/espace-personnel': 'my-space',
+  '/mes-demandes': 'my-requests',
+  '/calendrier': 'calendar',
+  '/manager': 'manager-dashboard',
+  '/approbations': 'approvals',
+  '/rh': 'hr',
+  '/admin': 'admin',
+  '/admin/users': 'admin-users',
+  '/admin/leave-types': 'admin-leave-types',
+  '/admin/teams': 'admin-teams',
+  '/admin/calendrier': 'admin-calendar',
+  '/admin/entreprise': 'admin-company',
+  '/admin/audit': 'admin-audit',
+  '/admin/dashboard': 'admin-dashboard',
+  '/super-admin': 'super-admin',
+};
 
 /**
  * Layout principal de l'application (sidebar + header + zone de contenu).
@@ -13,15 +31,14 @@ import { TopHeader } from './TopHeader';
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, balanceDays, logout } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<NavTab>(
-    user?.role === 'manager' ? 'manager-dashboard' : 'my-space',
-  );
+  const location = useLocation();
+  const defaultTab = user ? PATH_TO_TAB[getDefaultPathForRole(user.role)] ?? 'my-space' : 'my-space';
+  const activeTab = PATH_TO_TAB[location.pathname] ?? null;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    setActiveTab(user?.role === 'manager' ? 'manager-dashboard' : 'my-space');
     setMobileMenuOpen(false);
-  }, [user?.id]);
+  }, [location.pathname, user?.id]);
 
   // AppRoutes garantit que user est non-null avant de rendre AppShell.
   if (!user) {
@@ -30,14 +47,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleNavItems = getVisibleNavItems(user.role);
 
-  const selectTab = (tab: NavTab) => {
-    setActiveTab(tab);
+  const selectTab = (_tab: NavTab) => {
     setMobileMenuOpen(false);
   };
 
   const jumpToNewRequest = () => {
     navigate('/espace-personnel');
-    setActiveTab('my-space');
     setMobileMenuOpen(false);
     window.setTimeout(() => {
       const formEl = document.getElementById('nouvelle-demande');
@@ -57,7 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SidebarRail
           user={user}
           navItems={visibleNavItems}
-          activeTab={activeTab}
+          activeTab={activeTab ?? defaultTab}
+          highlightActive={activeTab !== null}
           onSelectTab={selectTab}
           onLogout={() => void logout()}
         />
@@ -68,6 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             balanceDays={balanceDays}
             navItems={visibleNavItems}
             activeTab={activeTab}
+            pathname={location.pathname}
             mobileMenuOpen={mobileMenuOpen}
             onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
             onSelectTab={selectTab}

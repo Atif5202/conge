@@ -10,11 +10,30 @@ import { Button } from '../shared/ui/Button';
 import { ActionIcon } from '../shared/ui/ActionIcon';
 import { getPathForNavTab, type NavItemConfig, type NavTab } from './navigation';
 
+const EXTRA_ROUTE_TITLES: Record<string, string> = {
+  '/profil': 'Mon compte',
+  '/notifications': 'Notifications',
+};
+
+const ROUTES_WITH_PAGE_H1 = new Set([
+  '/mes-demandes',
+  '/admin',
+  '/admin/users',
+  '/admin/leave-types',
+  '/admin/teams',
+  '/admin/entreprise',
+  '/admin/audit',
+  '/super-admin',
+  '/profil',
+  '/notifications',
+]);
+
 interface TopHeaderProps {
   user: UserProfile;
   balanceDays: number;
   navItems: NavItemConfig[];
-  activeTab: NavTab;
+  activeTab: NavTab | null;
+  pathname: string;
   mobileMenuOpen: boolean;
   onToggleMobileMenu: () => void;
   onSelectTab: (tab: NavTab) => void;
@@ -27,6 +46,7 @@ export function TopHeader({
   balanceDays,
   navItems,
   activeTab,
+  pathname,
   mobileMenuOpen,
   onToggleMobileMenu,
   onSelectTab,
@@ -35,7 +55,9 @@ export function TopHeader({
 }: TopHeaderProps) {
   const navigate = useNavigate();
   const messages = getMessages('fr');
-  const activeItem = navItems.find((item) => item.id === activeTab);
+  const activeItem = activeTab ? navItems.find((item) => item.id === activeTab) : undefined;
+  const headerTitle = EXTRA_ROUTE_TITLES[pathname] ?? activeItem?.label ?? messages.app.name;
+  const pageHasOwnH1 = ROUTES_WITH_PAGE_H1.has(pathname);
   const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const [theme, setThemeMode] = useState<ThemeMode>(() => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : getPreferredTheme()));
@@ -104,9 +126,15 @@ export function TopHeader({
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-[26px] leading-tight tracking-tight text-[var(--text-primary)] truncate">
-                <span className="font-bold">{activeItem?.label ?? messages.app.name}</span>
-              </h1>
+              {pageHasOwnH1 ? (
+                <div className="app-top-header-title text-xl sm:text-[26px] leading-tight tracking-tight text-[var(--text-primary)] truncate">
+                  <span className="font-bold">{headerTitle}</span>
+                </div>
+              ) : (
+                <h1 className="app-top-header-title text-xl sm:text-[26px] leading-tight tracking-tight text-[var(--text-primary)] truncate">
+                  <span className="font-bold">{headerTitle}</span>
+                </h1>
+              )}
             </div>
           </div>
 
@@ -126,6 +154,7 @@ export function TopHeader({
                 ref={buttonRef}
                 type="button"
                 onClick={handleProfileClick}
+                aria-label="Menu du profil"
                 aria-expanded={userMenuOpen}
                 className="flex items-center gap-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 cursor-pointer hover:brightness-95 dark:hover:brightness-110 transition-colors"
               >
@@ -177,6 +206,8 @@ export function TopHeader({
                 icon={<ActionIcon name="add" />}
                 variant="danger"
                 size="sm"
+                aria-label="Créer une demande"
+                title="Créer une demande"
                 className="app-create-request-button"
                 onClick={onJumpToNewRequest}
               >

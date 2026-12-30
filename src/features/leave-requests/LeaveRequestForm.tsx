@@ -350,12 +350,12 @@ export function LeaveRequestForm({ availableDays, onCreated }: LeaveRequestFormP
             />
             <label
               htmlFor="file-upload"
-              className="flex flex-col items-center gap-1 text-sm text-[var(--text-secondary)] cursor-pointer"
+              className="flex flex-col items-center gap-1 text-center text-sm text-[var(--text-secondary)] cursor-pointer"
             >
-              <span className="text-[var(--text-primary)] font-medium">
+              <span className="block text-[var(--text-primary)] font-medium">
                 {messages.leaveRequests.uploadAttachments}
-              </span>
-              <span className="text-xs">{messages.leaveRequests.uploadAttachmentsHint}</span>
+              </span>{' '}
+              <span className="block text-xs">{messages.leaveRequests.uploadAttachmentsHint}</span>
             </label>
           </div>
           {files.length > 0 && (

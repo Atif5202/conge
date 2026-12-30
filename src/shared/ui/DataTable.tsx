@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   rowKey: (row: T) => string | number;
   loading?: boolean;
   emptyMessage?: string;
+  minWidthClass?: string;
   page?: number;
   totalPages?: number;
   total?: number;
@@ -29,6 +30,7 @@ export function DataTable<T>({
   rowKey,
   loading = false,
   emptyMessage,
+  minWidthClass = 'min-w-[720px]',
   page = 1,
   totalPages = 1,
   total = rows.length,
@@ -62,7 +64,7 @@ export function DataTable<T>({
   return (
     <div className="data-table-shell rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="data-table w-full min-w-[720px] border-collapse text-left text-sm">
+        <table className={`data-table w-full ${minWidthClass} border-collapse text-left text-sm`}>
           <thead>
             <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
               {columns.map((col) => (

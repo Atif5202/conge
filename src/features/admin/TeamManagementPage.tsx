@@ -217,29 +217,29 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
       header: messages.common.actions,
       align: 'right',
       render: (row) => (
-        <div className="flex items-center gap-2">
+        <div className="inline-flex items-center justify-end gap-1.5 sm:gap-2 flex-nowrap">
           <button
             type="button"
             onClick={() => setViewTeam(row)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            className="inline-flex items-center whitespace-nowrap px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            <ActionIcon name="view" className="mr-1 inline h-3.5 w-3.5" />
+            <ActionIcon name="view" className="mr-1 inline h-3.5 w-3.5 shrink-0" />
             Voir
           </button>
           <button
             type="button"
             onClick={() => openEdit(row)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            className="inline-flex items-center whitespace-nowrap px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            <ActionIcon name="edit" className="mr-1 inline h-3.5 w-3.5" />
+            <ActionIcon name="edit" className="mr-1 inline h-3.5 w-3.5 shrink-0" />
             {messages.admin.editUserButton}
           </button>
           <button
             type="button"
             onClick={() => setPendingDeleteId(row.id)}
-            className="px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6]"
+            className="inline-flex items-center whitespace-nowrap px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff1f2] text-xs font-medium text-[var(--status-error)] hover:bg-[#ffe4e6] cursor-pointer"
           >
-            <ActionIcon name="delete" className="mr-1 inline h-3.5 w-3.5" />
+            <ActionIcon name="delete" className="mr-1 inline h-3.5 w-3.5 shrink-0" />
             {messages.common.delete}
           </button>
         </div>
@@ -302,6 +302,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
             rows={filteredTeams}
             rowKey={(row) => row.id}
             loading={loading}
+            minWidthClass="min-w-[460px]"
             emptyMessage="Aucune équipe trouvée."
           />
         </div>
@@ -344,7 +345,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
         }
         onClose={() => setModalOpen(false)}
       >
-        <form className="space-y-4">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleSave(); }}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-xs font-medium text-[var(--text-secondary)] block">
@@ -365,6 +366,7 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
               <Select
                 label=" "
                 value={String(managerUserId ?? '')}
+                placeholderOption="Aucun manager"
                 options={managerOptions.map((m) => ({ value: String(m.value), label: m.label }))}
                 onChange={(e) =>
                   setManagerUserId(e.target.value ? Number(e.target.value) : null)
@@ -422,11 +424,10 @@ export function TeamManagementPage({}: TeamManagementPageProps) {
             </Button>
             <Button
               icon={<ActionIcon name="save" />}
-              type="button"
+              type="submit"
               variant="danger"
               size="sm"
-              onClick={handleSave}
-              disabled={modalLoading || !name}
+              disabled={modalLoading || !name.trim()}
             >
               {modalLoading ? 'Enregistrement…' : 'Enregistrer'}
             </Button>

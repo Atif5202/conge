@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
 import { LogOut } from 'lucide-react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { getMessages } from '../shared/i18n';
 import type { UserProfile } from '../shared/types';
 import { BrandMark } from '../shared/ui/BrandMark';
@@ -10,45 +9,22 @@ interface SidebarRailProps {
   user: UserProfile;
   navItems: NavItemConfig[];
   activeTab: NavTab;
+  highlightActive?: boolean;
   onSelectTab: (tab: NavTab) => void;
   onLogout: () => void;
 }
-
-const PATH_TO_TAB: Record<string, NavTab> = {
-  '/espace-personnel': 'my-space',
-  '/mes-demandes': 'my-requests',
-  '/calendrier': 'calendar',
-  '/manager': 'manager-dashboard',
-  '/approbations': 'approvals',
-  '/rh': 'hr',
-  '/admin': 'admin',
-  '/admin/users': 'admin-users',
-  '/admin/leave-types': 'admin-leave-types',
-  '/admin/teams': 'admin-teams',
-  '/admin/calendrier': 'admin-calendar',
-  '/admin/dashboard': 'admin-dashboard',
-  '/super-admin': 'super-admin',
-};
 
 export function SidebarRail({
   user,
   navItems,
   activeTab,
+  highlightActive = true,
   onSelectTab,
   onLogout,
 }: SidebarRailProps) {
   const navigate = useNavigate();
-  const location = useLocation();
   const messages = getMessages('fr');
   const initials = `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
-
-  // Synchronise activeTab avec l'URL actuelle
-  const pathTab = PATH_TO_TAB[location.pathname];
-  useEffect(() => {
-    if (pathTab && pathTab !== activeTab) {
-      onSelectTab(pathTab);
-    }
-  }, [pathTab, activeTab, onSelectTab]);
 
   const handleTabClick = (tab: NavTab) => {
     navigate(getPathForNavTab(tab));
@@ -61,10 +37,7 @@ export function SidebarRail({
         <div className="flex items-center justify-center w-full">
           <button
             type="button"
-            onClick={() => {
-              navigate(getDefaultPathForRole(user.role));
-              onSelectTab(user.role === 'manager' ? 'manager-dashboard' : 'my-space');
-            }}
+            onClick={() => navigate(getDefaultPathForRole(user.role))}
             aria-label={messages.app.name}
             title={messages.app.name}
             className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
@@ -76,7 +49,7 @@ export function SidebarRail({
         <nav aria-label="Navigation latérale" className="flex flex-col items-start gap-1 w-full px-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = highlightActive && activeTab === item.id;
             return (
               <button
                 key={item.id}
