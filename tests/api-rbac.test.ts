@@ -224,8 +224,12 @@ test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject,
       headers: { Authorization: `Bearer ${managerSupport.token}` },
     });
     assert.equal(teamBalancesRes.status, 200);
-    const teamBalances = (await teamBalancesRes.json()) as PaginatedResult<{ matricule: string }>;
+    const teamBalances = (await teamBalancesRes.json()) as PaginatedResult<{ matricule: string; hireDate?: string }>;
     assert.ok(teamBalances.items.some((member) => member.matricule === 'MAT-0102'));
+    assert.ok(
+      teamBalances.items.every((member) => !('hireDate' in member) || member.hireDate === ''),
+      'manager must not receive hireDate (HR-only field)',
+    );
 
     // 2. Server-side RBAC enforcement
     const agentOnAdmin = await fetch(`${ctx.baseUrl}/admin/balances`, {
@@ -233,10 +237,45 @@ test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject,
     });
     assert.equal(agentOnAdmin.status, 403);
 
+    const managerOnAdmin = await fetch(`${ctx.baseUrl}/admin/balances`, {
+      headers: { Authorization: `Bearer ${managerSupport.token}` },
+    });
+    assert.equal(managerOnAdmin.status, 403);
+
+    const managerOnHr = await fetch(`${ctx.baseUrl}/hr/balances`, {
+      headers: { Authorization: `Bearer ${managerSupport.token}` },
+    });
+    assert.equal(managerOnHr.status, 403);
+
+    const managerOnHrCreateUser = await fetch(`${ctx.baseUrl}/hr/users`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${managerSupport.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        matricule: 'SHOULD-NOT-WORK',
+        firstName: 'No',
+        lastName: 'Access',
+        email: 'no.access@example.test',
+        teamId: 1,
+        timeZone: 'Europe/Paris',
+        initialPassword: 'NoAccess123!',
+      }),
+    });
+    assert.equal(managerOnHrCreateUser.status, 403);
+
     const hrOnAdmin = await fetch(`${ctx.baseUrl}/admin/config`, {
       headers: { Authorization: `Bearer ${hrClaire.token}` },
     });
     assert.equal(hrOnAdmin.status, 403);
+
+    const hrOnAdminUsers = await fetch(`${ctx.baseUrl}/admin/users`, {
+      headers: { Authorization: `Bearer ${hrClaire.token}` },
+    });
+    assert.equal(hrOnAdminUsers.status, 403);
+
+    const hrOnApprovals = await fetch(`${ctx.baseUrl}/approvals/requests`, {
+      headers: { Authorization: `Bearer ${hrClaire.token}` },
+    });
+    assert.equal(hrOnApprovals.status, 403);
 
     const hrOnBalances = await fetch(`${ctx.baseUrl}/hr/balances`, {
       headers: { Authorization: `Bearer ${hrClaire.token}` },
@@ -245,6 +284,7 @@ test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject,
     const hrBalances = (await hrOnBalances.json()) as PaginatedResult<BalanceSummary>;
     assert.ok(hrBalances.items.length > 0);
     assert.ok(hrBalances.items.every((balance) => balance.role === 'agent'));
+    assert.ok(hrBalances.items.some((balance) => Boolean(balance.hireDate)), 'HR must receive hireDate');
 
     const hrRequestsRes = await fetch(`${ctx.baseUrl}/hr/requests?pageSize=100`, {
       headers: { Authorization: `Bearer ${hrClaire.token}` },
@@ -274,6 +314,13 @@ test('E2E flows: RBAC isolation, request -> approve -> email -> balance, reject,
     const createdReq = (await createRes.json()) as LeaveRequestItem;
     assert.equal(createdReq.workingDays, 3);
     assert.equal(createdReq.status, 'pending');
+
+    const hrOnDecision = await fetch(`${ctx.baseUrl}/approvals/requests/${createdReq.id}/decision`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hrClaire.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: 'approve', comment: 'Tentative RH' }),
+    });
+    assert.equal(hrOnDecision.status, 403);
 
     const pendingCalendarRes = await fetch(`${ctx.baseUrl}/calendar?month=2027-02`, {
       headers: { Authorization: `Bearer ${managerSupport.token}` },

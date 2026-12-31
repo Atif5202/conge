@@ -16,6 +16,7 @@ export interface BalanceFilter {
   organizationId?: number | null;
   role?: RoleCode;
   matricule?: string;
+  includeHireDate?: boolean;
   page: number;
   pageSize: number;
 }
@@ -184,6 +185,7 @@ export class BalanceRepository {
   async listBalances(filter: BalanceFilter): Promise<PaginatedResult<BalanceSummary>> {
     const conditions: string[] = ['u.is_active = 1'];
     const params: Array<string | number> = [];
+    const includeHireDate = filter.includeHireDate !== false;
 
     if (filter.teamIds !== undefined) {
       if (filter.teamIds.length === 0) {
@@ -247,19 +249,26 @@ export class BalanceRepository {
       `)
       .all([...params, filter.pageSize, offset])) as Array<Record<string, unknown>>;
 
-    const items: BalanceSummary[] = rows.map((row) => ({
-      userId: Number(row.userId),
-      matricule: String(row.matricule),
-      agentName: String(row.agentName),
-      teamId: row.teamId !== null ? Number(row.teamId) : null,
-      teamName: row.teamName !== null ? String(row.teamName) : null,
-      organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
-      organizationName: row.organizationName !== null ? String(row.organizationName) : null,
-      role: String(row.role) as RoleCode,
-      availableDays: Number(row.availableDays),
-      hireDate: String(row.hireDate),
-      updatedAtUtc: String(row.updatedAtUtc),
-    }));
+    const items: BalanceSummary[] = rows.map((row) => {
+      const item: BalanceSummary = {
+        userId: Number(row.userId),
+        matricule: String(row.matricule),
+        agentName: String(row.agentName),
+        teamId: row.teamId !== null ? Number(row.teamId) : null,
+        teamName: row.teamName !== null ? String(row.teamName) : null,
+        organizationId: row.organizationId !== null ? Number(row.organizationId) : null,
+        organizationName: row.organizationName !== null ? String(row.organizationName) : null,
+        role: String(row.role) as RoleCode,
+        availableDays: Number(row.availableDays),
+        hireDate: String(row.hireDate),
+        updatedAtUtc: String(row.updatedAtUtc),
+      };
+      if (!includeHireDate) {
+        const { hireDate: _omit, ...rest } = item;
+        return rest as BalanceSummary;
+      }
+      return item;
+    });
 
     return { items, total, page: filter.page, pageSize: filter.pageSize, totalPages };
   }

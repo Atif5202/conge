@@ -96,7 +96,7 @@ export class BalanceService {
     page: number;
     pageSize: number;
   }): Promise<PaginatedResult<BalanceSummary>> {
-    return this.balanceRepo.listBalances({ ...input, role: 'agent' });
+    return this.balanceRepo.listBalances({ ...input, role: 'agent', includeHireDate: false });
   }
 
   async listTeamTransactions(input: {
